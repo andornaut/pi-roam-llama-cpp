@@ -16,3 +16,4 @@
 - Delayed retries after request timeouts, isolated from newer router requests.
 - Effective URL validation before storage writes, with a timeout regression test.
 - MIT licensing, publication metadata and documentation.
+- Raise the minimum Pi Roam version to 1.11.0.

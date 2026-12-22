@@ -19,7 +19,7 @@ Live [llama.cpp router](https://llama.app/) models for Pi Roam. The plugin reads
 
 ## Requirements
 
-- Pi Roam `^1.10.0`
+- Pi Roam `^1.11.0`
 - A llama.cpp server running in **router mode**, with `/models` and `/props`
 - A router that does not require authentication; this version uses the placeholder key `local`
 - Node.js `26.15.1` or later for development
