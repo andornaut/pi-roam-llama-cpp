@@ -47,6 +47,28 @@ Open the **llama.cpp** provider's Settings, edit **llama.cpp URL**, and choose *
 
 Leave the field blank and save to restore the fallback address. The fallback comes from `PI_ROAM_LLAMA_CPP_URL` in the Pi Roam server's environment, or `http://127.0.0.1:9931` when that variable is unset. The variable is optional and is useful only for preconfiguring the default; it is not needed for normal use. A loopback fallback refers to the Pi Roam server machine, not the browser machine.
 
+### Example: our current configuration
+
+The saved **llama.cpp URL** takes precedence. A blank saved value uses `PI_ROAM_LLAMA_CPP_URL`, then the built-in loopback default when the variable is unset. The current saved URL and environment fallback use the same router, represented here by `http://llamacpp.example.com:8080`; the loopback default is represented by `http://loopback.example.com:9931`. These are documentation placeholders, not live endpoints. Router autoload is enabled. Authenticated routers, decision/classifier models, image generation, and plugin-managed load, unload and download controls are not enabled.
+
+The complete native fallback configuration is this systemd drop-in; the provider's saved **llama.cpp URL** contains the same placeholder router address:
+
+```ini
+; /path/to/pi/.config/systemd/user/pi-roam.service.d/llama-cpp-endpoint.conf
+[Service]
+Environment=PI_ROAM_LLAMA_CPP_URL=http://llamacpp.example.com:8080
+```
+
+Settings storage allows router changes without editing the service or restarting Pi Roam. The environment variable only preconfigures the fallback. Embedded credentials are rejected, and authenticated-router support is not enabled. Use HTTPS or a trusted private network for non-loopback HTTP.
+
+With this configuration:
+
+- **Provider:** one `llama.cpp` provider backed by the example router.
+- **Catalog:** chat models advertised by the router are selectable, including unloaded models while autoload is enabled. The last good catalog remains available after a refresh failure.
+- **Refresh:** automatic every five minutes and on demand; failed refreshes retry after 30 seconds, and requests time out after 15 seconds.
+- **Compatibility:** advertised image input is supported; decision/classifier models, image generation, authenticated routers, and load/unload/download controls are not.
+- **Changes and restarts:** saving a URL clears the old catalog and fetches the new router immediately. The saved URL survives provider reloads; a Pi Roam restart starts with an empty in-memory catalog until the first successful fetch.
+
 ## Usage
 
 1. Start the llama.cpp router and make sure its model presets are available.
@@ -73,16 +95,16 @@ The catalog contains model IDs and metadata only. The plugin does not intentiona
 
 ## Developing
 
-Checks require Make, Bash, Git, GNU coreutils/findutils and Docker. CI uses Docker `29.10.2`. The [container check contract](./docs/container-checks.md) defines command direction, isolation, image choice and ownership.
+Requires Node.js 26.15.1 or later, Make, Bash, Git, GNU coreutils/findutils and Docker.
 
 ```bash
-make check  # Static checks, all tests, markdownlint, ShellCheck and package dry run
-make lint   # Static checks, markdownlint and ShellCheck
-make test   # Unit, fake-router, provider and browser tests
-make build  # Package dry run
+make check
+make lint
+make test
+make build
 ```
 
-For a quick host-side run:
+For host-side checks:
 
 ```bash
 npm install --ignore-scripts
@@ -91,21 +113,6 @@ npm run check
 npm test
 npm run test:page
 ```
-
-Source | Purpose
---- | ---
-`catalog.ts` | Router URL handling, `/models` and `/props`, model selection and pi-ai metadata conversion
-`models.ts` | Stored router URL, live catalog state, refresh scheduling, provider auth and Settings methods
-`contract.ts` | URL-enabled model-provider kind and provider id
-`contract-v1.ts` | Original kind retained for versioned upgrades
-`server.ts` | Server facet and model-definition registration
-`worker.ts` | OpenAI chat-completions request registration
-`models-settings.tsx` | Provider status and Settings controls
-`web.tsx` | Page facet and translations
-`test/fake-router.ts` | Independent loopback router used by tests
-`tests/container/stock` | Canonical container isolation and cleanup
-
-The catalog adapter is adapted from Pi's native llama.cpp provider. Pi Roam's provider registration follows its public model-provider contract and test provider. Router protocol tests use fake HTTP servers and never load a real model. URL tests also verify that a saved address survives a provider reload.
 
 ## License
 
