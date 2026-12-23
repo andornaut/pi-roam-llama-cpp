@@ -1,5 +1,7 @@
 // The live llama.cpp catalog and model provider on the server. Each provider stores its router URL; a blank URL uses
 // the environment/default. Changing it resets the catalog and immediately fetches the new router.
+import { setTimeout as delay } from "node:timers/promises";
+
 import {
   BACKGROUND_CONTEXT,
   type Context,
@@ -53,9 +55,14 @@ import {
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { llamaCppPlugin } from "./plugin.ts";
+import { followRouterEvents } from "./router-events.ts";
 
 export const CATALOG_REFRESH_MS = DEFAULT_REFRESH_SECONDS * 1000;
 export const CATALOG_RETRY_MS = 30 * 1000;
+/** How long after the event stream ended it is opened again: a restarted router is noticed soon. */
+const EVENTS_RETRY_MS = 5 * 1000;
+/** How long after a router event the catalog is read: one action may send several. */
+const EVENT_SETTLE_MS = 500;
 
 /** Version 1 of the stored router settings, before the refresh interval was editable. */
 export const UrlsV1 = llamaCppPlugin.table("urls", {
@@ -188,6 +195,7 @@ export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
       () => {},
     );
     self.onLive((ctx) => catalog.schedule(ctx));
+    self.onLive((ctx) => catalog.followEvents(ctx));
     return {
       rows: modelRows(
         self,
@@ -295,7 +303,10 @@ function effectiveUrl(stored: string): string {
   return stored === "" ? serverUrlFromEnv() : stored;
 }
 
-/** One refresh at a time, with a configurable normal interval and a 30-second retry after failure. */
+/**
+ * One refresh at a time: at the start, after a router event, at a configurable interval, and 30 seconds after a
+ * failure.
+ */
 class LlamaCatalog {
   readonly #listing: Writable<Listing>;
   readonly #refreshSeconds: Writable<number>;
@@ -306,6 +317,8 @@ class LlamaCatalog {
   #serverUrl = "";
   #followed = false;
   #lastRefreshFailed = false;
+  /** How many changes the router told of, so one that arrives during a refresh starts another. */
+  #changes = 0;
 
   constructor(listing: Writable<Listing>, refreshSeconds: Writable<number>) {
     this.#listing = listing;
@@ -369,6 +382,51 @@ class LlamaCatalog {
     }, ctx);
   }
 
+  /**
+   * Follows the router's events until the object's live context ends, and connects again shortly after a
+   * connection ends. The router may have restarted meanwhile, so opening again counts as a change. A router without
+   * events is asked again after the normal interval, which then alone keeps the catalog current.
+   */
+  async followEvents(ctx: Context): Promise<void> {
+    let followed: AbortController | undefined;
+    while (ctx.abortSignal?.aborted !== true) {
+      const runs = this.#runs;
+      // The first connection to a router opens beside its first refresh.
+      const again = followed === runs;
+      followed = runs;
+      const signal =
+        ctx.abortSignal === undefined
+          ? runs.signal
+          : AbortSignal.any([runs.signal, ctx.abortSignal]);
+      // eslint-disable-next-line no-await-in-loop -- one connection at a time
+      const end = await followRouterEvents(
+        this.#serverUrl,
+        {
+          opened: () => {
+            if (again) {
+              this.#changed();
+            }
+          },
+          changed: () => this.#changed(),
+        },
+        signal,
+      );
+      // eslint-disable-next-line no-await-in-loop -- the wait before the next connection; another router ends it
+      await delay(
+        end === "unsupported"
+          ? this.#refreshSeconds.value * 1000
+          : EVENTS_RETRY_MS,
+        undefined,
+        { signal },
+      ).catch(() => undefined);
+    }
+  }
+
+  #changed(): void {
+    this.#changes++;
+    this.#schedule.dueIn(EVENT_SETTLE_MS);
+  }
+
   /** Refreshes now, after any refresh already running. */
   refresh(context: Context): Promise<void> {
     return this.#line.run(() => this.#refresh(context));
@@ -379,6 +437,7 @@ class LlamaCatalog {
       this.#listing.value.models.map((model) => [model.id, model]),
     );
     const runs = this.#runs;
+    const changes = this.#changes;
     const signals = [runs.signal, AbortSignal.timeout(15_000)];
     if (context.abortSignal !== undefined) {
       signals.push(context.abortSignal);
@@ -393,7 +452,11 @@ class LlamaCatalog {
         refreshedAt: { kind: "refreshed", at: epochOf(Date.now()) },
       });
       this.#lastRefreshFailed = false;
-      this.#schedule.dueIn(this.#refreshSeconds.value * 1000);
+      this.#schedule.dueIn(
+        changes === this.#changes
+          ? this.#refreshSeconds.value * 1000
+          : EVENT_SETTLE_MS,
+      );
     } catch (error) {
       if (runs.signal.aborted) {
         return;
