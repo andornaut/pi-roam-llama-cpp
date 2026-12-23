@@ -27,20 +27,15 @@ Live [llama.cpp router](https://llama.app/) models for Pi Roam. The plugin reads
 
 ## Installation
 
-From a local checkout, with Pi Roam running:
-
-```bash
-npm install --ignore-scripts
-pi-roam plugin install .
-```
-
-Once published, install from the repository instead:
+With Pi Roam running, install the plugin from this repository. The command asks for confirmation; noninteractive use requires `--yes`:
 
 ```bash
 pi-roam plugin install git:github.com/andornaut/pi-roam-llama-cpp
 ```
 
-Installation asks for confirmation; noninteractive use requires `--yes`. Apply edits with **Plugins → Apply** or `pi-roam apply`. After changing `package.json` or its lockfile, run `npm install --ignore-scripts` and restart Pi Roam. A foreground server started with `pi-roam server` must be restarted by its operator.
+Restart Pi Roam if the Plugins page requests it. A foreground server started with `pi-roam server` must be restarted by its operator.
+
+Apply edits with **Plugins → Apply** or `pi-roam apply`. After changing `package.json` or its lockfile, run `npm install --ignore-scripts` and restart Pi Roam.
 
 ## Configuration
 
@@ -112,16 +107,16 @@ The catalog contains model IDs and metadata only. The plugin does not intentiona
 
 ## Developing
 
-Requires Node.js 26.15.1 or later, Make, Bash, Git, GNU coreutils/findutils and Docker.
+Requires Node.js 26.15.1 or later, Make, Bash, Git, GNU coreutils/findutils and Docker. CI uses Docker `29.10.2`. Container checks follow the [container check contract](./docs/container-checks.md).
 
 ```bash
-make check
-make lint
-make test
-make build
+make check  # Static checks, all tests, markdownlint, ShellCheck and package dry run
+make lint   # Static checks, markdownlint and ShellCheck
+make test   # Unit and browser tests
+make build  # Package dry run
 ```
 
-For host-side checks:
+For host-side checks without containers:
 
 ```bash
 npm install --ignore-scripts
@@ -130,6 +125,15 @@ npm run format
 npm run check
 npm test
 npm run test:page
+```
+
+### Local checkout
+
+With Pi Roam running, install from this checkout:
+
+```bash
+npm install --ignore-scripts
+pi-roam plugin install .
 ```
 
 ## License
