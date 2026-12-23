@@ -7,12 +7,12 @@ Live [llama.cpp router](https://llama.app/) models for Pi Roam. The plugin reads
 
 ## Features
 
-- Live model discovery with a shared, editable refresh interval (one hour by default) and a manual **Refresh models** action
+- Live model discovery that follows the router's own events, and a manual **Refresh models** action
 - Loaded and sleeping models always selectable; unloaded models selectable when router autoload is enabled
 - Context-window, image-input, source-label and ranking metadata from the router
 - Thinking levels from loaded and sleeping models' chat templates, retained for unloaded models while the plugin keeps its last catalog
 - Decision-only models excluded from chat
-- Catalog refreshed when Pi Roam starts, when the router reports a change, and at an interval as a fallback
+- Catalog refreshed when Pi Roam starts, and when the router reports a change
 - The last good catalog retained when a later refresh fails; failed refreshes retry after 30 seconds
 - An editable **URL** in provider Settings; saving immediately fetches the new router without a restart
 - Provider Settings with models, refresh status and errors
@@ -46,18 +46,19 @@ Installation asks for confirmation; noninteractive use requires `--yes`. Apply e
 
 Open the **llama.cpp** provider's Settings, edit **URL**, and choose **Save URL**. HTTP and HTTPS addresses are accepted, with or without a trailing `/v1`. Embedded credentials are rejected. Saving stores the address in Pi Roam, clears the old router's catalog, and fetches the new router immediately—no environment edit or restart is needed.
 
-Provider Settings also has **Refresh interval (seconds)**. It is shared with everyone and all agent workers, not a personal preference. Enter a whole number from 1 to 86400, or leave it blank and save to restore 3600 seconds (1 hour). The interval is the fallback beside the [refresh events](#refresh-events). The new interval applies to normal refreshes after a successful fetch; the initial fetch remains immediate, failures still retry after 30 seconds, and requests still time out after 15 seconds. Global **Preferences → llama.cpp** links to these same shared provider Settings.
+The URL is shared with everyone and all agent workers, not a personal preference. Global **Preferences → llama.cpp** links to these same shared provider Settings.
 
 ### Refresh events
 
-Besides the interval, the catalog is fetched:
+There is no refresh interval. The catalog is fetched:
 
 - when Pi Roam starts, or the plugin is installed or reloaded, also with no page open;
 - when a new **URL** is saved, or someone chooses **Refresh models**;
 - when the router's event stream (`GET /models/sse`) reports that its model list was reloaded, a model was removed, a download finished, or a model was loaded or unloaded;
-- when that stream opens again after it ended, because the router may have restarted. The plugin reconnects after 5 seconds.
+- when that stream opens again after it ended, because the router may have restarted. The plugin reconnects after 5 seconds;
+- 30 seconds after a failed fetch, until one succeeds. A fetch times out after 15 seconds.
 
-A router without the event stream is refreshed by the other events and the interval alone.
+A router without the event stream is fetched at the start and on demand only: choose **Refresh models** after changing its models.
 
 ### Fallback address
 
@@ -81,14 +82,14 @@ With this configuration:
 
 - **Provider:** one `llama.cpp` provider backed by the example router.
 - **Catalog:** chat models advertised by the router are selectable, including unloaded models while autoload is enabled. The last good catalog remains available after a refresh failure.
-- **Refresh:** at the start, on router events, at the shared interval (one hour by default) and on demand; failed refreshes retry after 30 seconds, and requests time out after 15 seconds.
+- **Refresh:** at the start, on router events and on demand; failed refreshes retry after 30 seconds, and requests time out after 15 seconds.
 - **Compatibility:** advertised image input is supported; decision/classifier models, image generation, authenticated routers, and load/unload/download controls are not.
-- **Changes and restarts:** saving a URL clears the old catalog and fetches the new router immediately. The saved URL and refresh interval survive provider reloads; a Pi Roam restart starts with an empty in-memory catalog until the first successful fetch.
+- **Changes and restarts:** saving a URL clears the old catalog and fetches the new router immediately. The saved URL survives provider reloads; a Pi Roam restart starts with an empty in-memory catalog until the first successful fetch.
 
 ## Usage
 
 1. Start the llama.cpp router and make sure its model presets are available.
-2. If needed, set **URL** and **Refresh interval (seconds)** in the provider's Settings and save your changes. Global **Preferences → llama.cpp** opens the same Settings.
+2. If needed, set **URL** in the provider's Settings and save it. Global **Preferences → llama.cpp** opens the same Settings.
 3. Open Pi Roam's model picker and choose a model under **llama.cpp**.
 4. Use **Refresh models** in Settings whenever you want to fetch the catalog immediately.
 
@@ -96,7 +97,7 @@ The router loads an unloaded model on demand when autoload is enabled. This plug
 
 ## Privacy and safety
 
-People with Edit access can change the endpoint and shared refresh interval in Settings. Prompts, tool definitions and attachments are sent to that router when a chosen model answers. Use loopback or a trusted private network: plain HTTP is not encrypted. The URL field rejects embedded credentials.
+People with Edit access can change the endpoint in Settings. Prompts, tool definitions and attachments are sent to that router when a chosen model answers. Use loopback or a trusted private network: plain HTTP is not encrypted. The URL field rejects embedded credentials.
 
 The catalog contains model IDs and metadata only. The plugin does not intentionally write prompts, responses or router credentials to Pi Roam's stores or logs.
 
@@ -107,7 +108,7 @@ The catalog contains model IDs and metadata only. The plugin does not intentiona
 - No load, unload or download controls yet; use the router's own interface for those operations.
 - The router must allow the placeholder key `local`; authenticated routers need a later credential integration.
 - Thinking metadata for a never-loaded model is unavailable until that model has run and a later catalog refresh retains it.
-- The URL and refresh interval are stored in Pi Roam, but the catalog is in memory. A restart begins with an empty catalog until the first successful fetch.
+- The URL is stored in Pi Roam, but the catalog is in memory. A restart begins with an empty catalog until the first successful fetch.
 
 ## Developing
 

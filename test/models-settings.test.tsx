@@ -11,11 +11,7 @@ import {
 import { waitFor } from "@testing-library/dom";
 import type { ComponentProps } from "react";
 
-import {
-  LlamaModelsStatus,
-  LlamaUrlField,
-  RefreshIntervalField,
-} from "../models-settings.tsx";
+import { LlamaModelsStatus, LlamaUrlField } from "../models-settings.tsx";
 
 const pi = ids.workspace("pi");
 let page: PageStandIns;
@@ -69,87 +65,5 @@ it("edits and saves the router URL", async () => {
   await page.user.type(input, "http://llamacpp.invalid:8080/v1");
   await page.user.click(page.screen.getByRole("button", { name: "Save URL" }));
   await waitFor(() => assert.equal(saved, "http://llamacpp.invalid:8080/v1"));
-  assert.deepEqual(page.errors, []);
-});
-
-it("edits the refresh interval and restores the default with a blank value", async () => {
-  let saved = 0;
-  const props = {
-    refreshSeconds: 60,
-    configure: {
-      setRefreshSeconds: async ({
-        refreshSeconds,
-      }: {
-        readonly refreshSeconds: number;
-      }) => {
-        saved = refreshSeconds;
-        return refreshSeconds;
-      },
-    },
-  } as unknown as ComponentProps<typeof RefreshIntervalField>;
-  page.render(<RefreshIntervalField {...props} />);
-  const input = await page.screen.findByLabelText("Refresh interval (seconds)");
-  await page.user.clear(input);
-  await page.user.type(input, "120");
-  await page.user.click(
-    page.screen.getByRole("button", { name: "Save interval" }),
-  );
-  await waitFor(() => assert.equal(saved, 120));
-
-  await page.user.clear(input);
-  await page.user.click(
-    page.screen.getByRole("button", { name: "Save interval" }),
-  );
-  await waitFor(() => assert.equal(saved, 3600));
-  assert.deepEqual(page.errors, []);
-});
-
-it("shows the refresh interval read-only without an editor", async () => {
-  page.render(
-    <RefreshIntervalField refreshSeconds={3600} configure={undefined} />,
-  );
-  await page.screen.findByText("Refresh interval (seconds)");
-  assert.equal(page.screen.getByText("3600") !== null, true);
-  assert.equal(
-    page.screen.queryByLabelText("Refresh interval (seconds)"),
-    null,
-  );
-  assert.equal(
-    page.screen.queryByRole("button", { name: "Save interval" }),
-    null,
-  );
-  assert.deepEqual(page.errors, []);
-});
-
-it("rejects invalid refresh intervals without saving them", async () => {
-  let saves = 0;
-  const props = {
-    refreshSeconds: 3600,
-    configure: {
-      setRefreshSeconds: async ({
-        refreshSeconds,
-      }: {
-        readonly refreshSeconds: number;
-      }) => {
-        saves += 1;
-        return refreshSeconds;
-      },
-    },
-  } as unknown as ComponentProps<typeof RefreshIntervalField>;
-  page.render(<RefreshIntervalField {...props} />);
-  const input = await page.screen.findByLabelText("Refresh interval (seconds)");
-  const save = page.screen.getByRole("button", { name: "Save interval" });
-  for (const value of ["0", "86401", "1.5", "abc"]) {
-    // eslint-disable-next-line no-await-in-loop -- Clear the field before entering the next value.
-    await page.user.clear(input);
-    // eslint-disable-next-line no-await-in-loop -- Type only after the field is clear.
-    await page.user.type(input, value);
-    assert.equal((save as HTMLButtonElement).disabled, true);
-    // eslint-disable-next-line no-await-in-loop -- Read the error after this input is processed.
-    await page.screen.findByText(
-      "Enter a whole number from 1 to 86400, or leave blank for 3600 seconds.",
-    );
-  }
-  assert.equal(saves, 0);
   assert.deepEqual(page.errors, []);
 });

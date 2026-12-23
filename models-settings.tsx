@@ -18,12 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/providers";
 import { useState } from "react";
 
-import {
-  DEFAULT_REFRESH_SECONDS,
-  type LlamaCppModels,
-  MAX_REFRESH_SECONDS,
-  MIN_REFRESH_SECONDS,
-} from "./contract.ts";
+import type { LlamaCppModels } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 export const STATUS_READ = ["info"] as const;
@@ -32,7 +27,6 @@ export const SETTINGS_READ = [
   "models",
   "modelsRefreshedAt",
   "url",
-  "refreshSeconds",
 ] as const;
 
 type UrlConfigure = Owned & {
@@ -40,13 +34,6 @@ type UrlConfigure = Owned & {
     args: { readonly url: string },
     context: Context,
   ) => Promise<string>;
-};
-
-type RefreshConfigure = Owned & {
-  readonly setRefreshSeconds: (
-    args: { readonly refreshSeconds: number },
-    context: Context,
-  ) => Promise<number>;
 };
 
 /** The provider's status line. */
@@ -63,13 +50,7 @@ export function LlamaModelsSettings({
   held,
   readOnly,
 }: ThingSettingsProps<typeof LlamaCppModels, typeof SETTINGS_READ>) {
-  const {
-    info,
-    models,
-    modelsRefreshedAt: refreshed,
-    refreshSeconds,
-    url,
-  } = held.data;
+  const { info, models, modelsRefreshedAt: refreshed, url } = held.data;
   const manage = readOnly ? undefined : held.can.manage;
   const configure = readOnly ? undefined : held.can.configure;
   const refresh = manage?.refreshModels;
@@ -78,12 +59,6 @@ export function LlamaModelsSettings({
     <Stack align="stretch" gap="small">
       {typeof url === "string" ? (
         <LlamaUrlField url={url} configure={configure} />
-      ) : null}
-      {typeof refreshSeconds === "number" ? (
-        <RefreshIntervalField
-          refreshSeconds={refreshSeconds}
-          configure={configure}
-        />
       ) : null}
       <RowList data={{ "data-llama-cpp-settings": "" }}>
         <ModelsRow models={models.rows} providerName={info.providerName} />
@@ -170,91 +145,6 @@ export function LlamaUrlField({
       <RowNote>{t("urlHint")}</RowNote>
       <ErrorLine text={invalid ? t("urlInvalid") : action.error} />
     </Stack>
-  );
-}
-
-/** An editor's refresh-interval field. Blank restores the one-hour default. */
-export function RefreshIntervalField({
-  configure,
-  refreshSeconds,
-}: {
-  readonly refreshSeconds: number;
-  readonly configure: RefreshConfigure | undefined;
-}) {
-  const { t } = useMessages(messages);
-  const action = useAction(configure);
-  const [draft, setDraft] = useState<string>();
-  const current = String(refreshSeconds);
-  const shown = draft ?? current;
-  const typed = shown.trim();
-  const dirty = typed !== current;
-  const invalid = !validRefreshSeconds(typed);
-  const save = async () => {
-    if (configure === undefined || !dirty || invalid || action.pending) {
-      return;
-    }
-    const seconds = typed === "" ? DEFAULT_REFRESH_SECONDS : Number(typed);
-    const result = await action.run((ctx) =>
-      configure.setRefreshSeconds({ refreshSeconds: seconds }, ctx),
-    );
-    if (result.kind === "done") {
-      setDraft((currentDraft) =>
-        currentDraft === draft ? undefined : currentDraft,
-      );
-    }
-  };
-  if (configure === undefined) {
-    return (
-      <RowList>
-        <ValueRow
-          data={{ "data-llama-cpp-refresh-seconds": String(refreshSeconds) }}
-          label={t("refreshSeconds")}
-          value={current}
-        />
-      </RowList>
-    );
-  }
-  return (
-    <Stack align="stretch" gap="small">
-      <RowList>
-        <InputRow
-          data={{ "data-llama-cpp-refresh-seconds": String(refreshSeconds) }}
-          end={
-            <Button
-              data-llama-cpp-refresh-save=""
-              disabled={!dirty || invalid}
-              hierarchy="secondary"
-              onClick={() => void save()}
-              pending={action.pending}
-            >
-              {t("refreshSecondsSave")}
-            </Button>
-          }
-          label={t("refreshSeconds")}
-          onChange={setDraft}
-          onSubmit={() => void save()}
-          placeholder={String(DEFAULT_REFRESH_SECONDS)}
-          value={shown}
-        />
-      </RowList>
-      <RowNote>{t("refreshSecondsHint")}</RowNote>
-      <ErrorLine text={invalid ? t("refreshSecondsInvalid") : action.error} />
-    </Stack>
-  );
-}
-
-function validRefreshSeconds(value: string): boolean {
-  if (value === "") {
-    return true;
-  }
-  if (!/^\d+$/.test(value)) {
-    return false;
-  }
-  const seconds = Number(value);
-  return (
-    Number.isSafeInteger(seconds) &&
-    seconds >= MIN_REFRESH_SECONDS &&
-    seconds <= MAX_REFRESH_SECONDS
   );
 }
 

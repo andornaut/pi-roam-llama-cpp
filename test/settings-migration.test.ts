@@ -1,4 +1,4 @@
-// Stored settings migrations: original defaults and custom intervals survive the current table history.
+// Stored settings migrations: the URL survives the current table history, and a stored interval is dropped.
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,7 +25,7 @@ import {
   openNodeSqliteDatabase,
 } from "@earendil-works/pi-roam/v1/server";
 
-import { DEFAULT_REFRESH_SECONDS, RouterUrl } from "../contract.ts";
+import { RouterUrl } from "../contract.ts";
 import { Urls, UrlsV1, UrlsV2 } from "../models.ts";
 import { llamaCppPlugin } from "../plugin.ts";
 
@@ -74,11 +74,7 @@ const newFacet = defineFacet((host) => {
     return {
       put: ({ url }: { readonly url: string }, ctx) =>
         self.tx(async (tx) => {
-          tx.put(urls, {
-            id: "local",
-            url,
-            refreshSeconds: DEFAULT_REFRESH_SECONDS,
-          });
+          tx.put(urls, { id: "local", url });
           return null;
         }, ctx),
       get: (_args, ctx) =>
@@ -87,7 +83,7 @@ const newFacet = defineFacet((host) => {
   });
 });
 
-it("preserves the original default and URL through the current migration", async () => {
+it("preserves the original URL through the current migration", async () => {
   const directory = await mkdtemp(join(tmpdir(), "llama-settings-"));
   const path = join(directory, "store.sqlite");
   try {
@@ -100,7 +96,6 @@ it("preserves the original default and URL through the current migration", async
       assert.deepEqual(await store.get({}, context), {
         id: "local",
         url: "http://llamacpp.invalid:8080",
-        refreshSeconds: 300,
       });
     });
   } finally {
@@ -108,7 +103,7 @@ it("preserves the original default and URL through the current migration", async
   }
 });
 
-it("preserves a custom refresh interval through the current migration", async () => {
+it("drops a custom refresh interval and keeps the URL through the current migration", async () => {
   const directory = await mkdtemp(join(tmpdir(), "llama-settings-"));
   const path = join(directory, "store.sqlite");
   try {
@@ -121,7 +116,6 @@ it("preserves a custom refresh interval through the current migration", async ()
       assert.deepEqual(await store.get({}, context), {
         id: "local",
         url: "http://llamacpp.invalid:8080",
-        refreshSeconds: 60,
       });
     });
   } finally {

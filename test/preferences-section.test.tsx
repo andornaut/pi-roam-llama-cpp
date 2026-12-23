@@ -81,7 +81,6 @@ async function open(ticks: readonly string[]): Promise<void> {
           }).watch(self),
           url: () =>
             standInValue<string>("http://llamacpp.invalid:8080").watch(self),
-          refreshSeconds: () => standInValue<number>(3600).watch(self),
           authorize: async () => ({ auth: {} }),
           signInAgain: async () => null,
           refreshModels: async () => null,
@@ -90,7 +89,6 @@ async function open(ticks: readonly string[]): Promise<void> {
             warm: change.warm ?? true,
           }),
           setUrl: async ({ url }) => url,
-          setRefreshSeconds: async ({ refreshSeconds }) => refreshSeconds,
         })),
       ],
       facets: [{ name: llamaCppPlugin.name, facet: web }],

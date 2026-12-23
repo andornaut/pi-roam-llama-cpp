@@ -13,16 +13,9 @@ export const messages = llamaCppPlugin.messages({
     urlHint:
       "Router address, with or without /v1. Leave blank to use the environment or default address.",
     urlInvalid: "Enter an HTTP or HTTPS URL without embedded credentials.",
-    refreshSeconds: "Refresh interval (seconds)",
-    refreshSecondsSave: "Save interval",
-    refreshSecondsHint:
-      "Seconds between catalog refreshes. Leave blank to restore 3600 seconds (1 hour). " +
-      "Failures still retry after 30 seconds.",
-    refreshSecondsInvalid:
-      "Enter a whole number from 1 to 86400, or leave blank for 3600 seconds.",
     preferencesHint:
-      "The router URL and refresh interval are shared with everyone and all agent workers. " +
-      "Edit them in the provider's Settings.",
+      "The router URL is shared with everyone and all agent workers. " +
+      "Edit it in the provider's Settings.",
     preferencesOpen: "Open llama.cpp provider Settings",
   },
 });

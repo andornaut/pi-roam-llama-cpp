@@ -14,7 +14,7 @@ import {
   within,
 } from "@earendil-works/pi-roam/v1/testing";
 
-import { DEFAULT_REFRESH_SECONDS, LlamaCppModels } from "../contract.ts";
+import { LlamaCppModels } from "../contract.ts";
 import { llamaCppPlugin } from "../plugin.ts";
 import llamaServer from "../server.ts";
 import { type FakeRouter, json, startFakeRouter } from "./fake-router.ts";
@@ -276,68 +276,17 @@ it("ignores a stale router response after a newer URL refresh", async () => {
   }
 });
 
-it("accepts an optional refresh interval when creating a provider", async () => {
-  assert.ok(k && fake);
-  const ann = await k.person("Ann");
-  const provider = await k.thingIn(k.pi, "llama.cpp custom", {
-    refreshSeconds: 60,
-  });
-  await k.role(k.pi, provider, { kind: "person", person: ann.person }, "admin");
-  await k.holding(ann, k.pi, provider, async (ref, ctx) => {
-    await until(
-      ref.modelsRefreshedAt,
-      ({ kind }) => kind === "refreshed",
-      within("the first refresh", ctx),
-    );
-    assert.equal(ref.refreshSeconds!.value, 60);
-    assert.equal(ref.url!.value, fake?.url);
-  });
-});
-
-it("changes the refresh interval, applies it and preserves both settings across reload", async () => {
+it("keeps the saved URL across a reload", async () => {
   assert.ok(k && fake);
   const ann = await k.person("Ann");
   const provider = await k.thingIn(k.pi, "llama.cpp");
   await k.role(k.pi, provider, { kind: "person", person: ann.person }, "admin");
   await k.holding(ann, k.pi, provider, async (ref, ctx) => {
-    await until(
-      ref.modelsRefreshedAt,
-      ({ kind }) => kind === "refreshed",
-      within("the first refresh", ctx),
-    );
-    assert.equal(ref.refreshSeconds!.value, DEFAULT_REFRESH_SECONDS);
-    await assert.rejects(ref.setRefreshSeconds!({ refreshSeconds: 0 }, ctx));
-    await assert.rejects(
-      ref.setRefreshSeconds!({ refreshSeconds: 86_401 }, ctx),
-    );
-
-    const before = ref.modelsRefreshedAt.value;
-    assert.equal(await ref.setRefreshSeconds!({ refreshSeconds: 1 }, ctx), 1);
-    assert.equal(ref.refreshSeconds!.value, 1);
-    assert.equal(ref.url!.value, fake?.url);
-    await until(
-      ref.modelsRefreshedAt,
-      (current) =>
-        current.kind === "refreshed" &&
-        (before.kind !== "refreshed" || current.at > before.at),
-      within("the one-second refresh", ctx),
-    );
-
-    const beforeUrl = ref.modelsRefreshedAt.value;
     await ref.setUrl!({ url: `${fake?.url}/v1` }, ctx);
-    assert.equal(ref.refreshSeconds!.value, 1);
-    await until(
-      ref.modelsRefreshedAt,
-      (current) =>
-        current.kind === "refreshed" &&
-        (beforeUrl.kind !== "refreshed" || current.at > beforeUrl.at),
-      within("the URL change refresh", ctx),
-    );
   });
-
+  process.env.PI_ROAM_LLAMA_CPP_URL = "http://127.0.0.1:1";
   await k.reload();
   await k.holding(ann, k.pi, provider, async (ref) => {
-    assert.equal(ref.refreshSeconds!.value, 1);
     assert.equal(ref.url!.value, fake?.url);
   });
 });

@@ -11,14 +11,8 @@ export const LLAMA_PROVIDER = "llama.cpp" as ProviderTypeId;
 /** A router URL as entered in Settings. Empty restores the environment/default address. */
 export const RouterUrl = str({ max: 2048 });
 
-/** The normal catalog refresh interval, in seconds, and its editable bounds. */
-export const DEFAULT_REFRESH_SECONDS = 60 * 60;
-export const MIN_REFRESH_SECONDS = 1;
-export const MAX_REFRESH_SECONDS = 24 * 60 * 60;
-export const RefreshSeconds = int({
-  min: MIN_REFRESH_SECONDS,
-  max: MAX_REFRESH_SECONDS,
-});
+/** The catalog refresh interval of version 3, in seconds. */
+const RefreshSeconds = int({ min: 1, max: 24 * 60 * 60 });
 
 /** Version 2: the original provider plus an editable, world-readable URL and an editor's URL method. */
 export const LlamaCppModelsV2 = LlamaCppModelsV1.evolve(
@@ -42,7 +36,7 @@ export const LlamaCppModelsV2 = LlamaCppModelsV1.evolve(
 );
 
 /** Version 3: the URL-enabled provider plus a shared, editable catalog refresh interval. */
-export const LlamaCppModels = LlamaCppModelsV2.evolve(
+export const LlamaCppModelsV3 = LlamaCppModelsV2.evolve(
   (e) =>
     e
       .addState("refreshSeconds", RefreshSeconds)
@@ -63,5 +57,26 @@ export const LlamaCppModels = LlamaCppModelsV2.evolve(
     for: { configure: "people" },
     atLeast: { configure: editor, readUrl: viewer },
     input: obj({ url: opt(RouterUrl), refreshSeconds: opt(RefreshSeconds) }),
+  },
+);
+
+/** Version 4: no refresh interval, since the router's events keep the catalog current. */
+export const LlamaCppModels = LlamaCppModelsV3.evolve(
+  (e) =>
+    e
+      .changeTick("configure", {
+        label: messages.message("tickConfigure"),
+        gives: ["read", "url", "setUrl"],
+      })
+      .changeTick("readUrl", {
+        label: messages.message("tickReadUrl"),
+        gives: ["url"],
+      })
+      .removeMethod("setRefreshSeconds")
+      .removeState("refreshSeconds"),
+  {
+    for: { configure: "people" },
+    atLeast: { configure: editor, readUrl: viewer },
+    input: obj({ url: opt(RouterUrl) }),
   },
 );
