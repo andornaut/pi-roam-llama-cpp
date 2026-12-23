@@ -8,7 +8,7 @@ export const messages = llamaCppPlugin.messages({
     catalogFailed: "Couldn't list llama.cpp models",
     tickReadUrl: "Read the llama.cpp router settings",
     tickConfigure: "Change the llama.cpp router settings",
-    url: "llama.cpp URL",
+    url: "URL",
     urlSave: "Save URL",
     urlHint:
       "Router address, with or without /v1. Leave blank to use the environment or default address.",

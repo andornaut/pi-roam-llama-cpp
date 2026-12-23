@@ -13,7 +13,7 @@ Live [llama.cpp router](https://llama.app/) models for Pi Roam. The plugin reads
 - Thinking levels from loaded and sleeping models' chat templates, retained for unloaded models while the plugin keeps its last catalog
 - Decision-only models excluded from chat
 - The last good catalog retained when a later refresh fails; failed refreshes retry after 30 seconds
-- An editable **llama.cpp URL** in provider Settings; saving immediately fetches the new router without a restart
+- An editable **URL** in provider Settings; saving immediately fetches the new router without a restart
 - Provider Settings with models, refresh status and errors
 - No catalog file, symlink, credential file or background system service
 
@@ -43,7 +43,7 @@ Installation asks for confirmation; noninteractive use requires `--yes`. Apply e
 
 ## Configuration
 
-Open the **llama.cpp** provider's Settings, edit **llama.cpp URL**, and choose **Save URL**. HTTP and HTTPS addresses are accepted, with or without a trailing `/v1`. Embedded credentials are rejected. Saving stores the address in Pi Roam, clears the old router's catalog, and fetches the new router immediately—no environment edit or restart is needed.
+Open the **llama.cpp** provider's Settings, edit **URL**, and choose **Save URL**. HTTP and HTTPS addresses are accepted, with or without a trailing `/v1`. Embedded credentials are rejected. Saving stores the address in Pi Roam, clears the old router's catalog, and fetches the new router immediately—no environment edit or restart is needed.
 
 Provider Settings also has **Refresh interval (seconds)**. It is shared with everyone and all agent workers, not a personal preference. Enter a whole number from 1 to 86400, or leave it blank and save to restore 300 seconds (5 minutes). The new interval applies to normal refreshes after a successful fetch; the initial fetch remains immediate, failures still retry after 30 seconds, and requests still time out after 15 seconds. Global **Preferences → llama.cpp** links to these same shared provider Settings.
 
@@ -51,9 +51,9 @@ Leave the URL field blank and save to restore the fallback address. The fallback
 
 ### Example: our current configuration
 
-The saved **llama.cpp URL** takes precedence. A blank saved value uses `PI_ROAM_LLAMA_CPP_URL`, then the built-in loopback default when the variable is unset. The current saved URL and environment fallback use the same router, represented here by `http://llamacpp.example.com:8080`; the loopback default is represented by `http://loopback.example.com:9931`. These are documentation placeholders, not live endpoints. Router autoload is enabled. Authenticated routers, decision/classifier models, image generation, and plugin-managed load, unload and download controls are not enabled.
+The saved **URL** takes precedence. A blank saved value uses `PI_ROAM_LLAMA_CPP_URL`, then the built-in loopback default when the variable is unset. The current saved URL and environment fallback use the same router, represented here by `http://llamacpp.example.com:8080`; the loopback default is represented by `http://loopback.example.com:9931`. These are documentation placeholders, not live endpoints. Router autoload is enabled. Authenticated routers, decision/classifier models, image generation, and plugin-managed load, unload and download controls are not enabled.
 
-The complete native fallback configuration is this systemd drop-in; the provider's saved **llama.cpp URL** contains the same placeholder router address:
+The complete native fallback configuration is this systemd drop-in; the provider's saved **URL** contains the same placeholder router address:
 
 ```ini
 ; /path/to/pi/.config/systemd/user/pi-roam.service.d/llama-cpp-endpoint.conf
@@ -74,7 +74,7 @@ With this configuration:
 ## Usage
 
 1. Start the llama.cpp router and make sure its model presets are available.
-2. If needed, set **llama.cpp URL** and **Refresh interval (seconds)** in the provider's Settings and save your changes. Global **Preferences → llama.cpp** opens the same Settings.
+2. If needed, set **URL** and **Refresh interval (seconds)** in the provider's Settings and save your changes. Global **Preferences → llama.cpp** opens the same Settings.
 3. Open Pi Roam's model picker and choose a model under **llama.cpp**.
 4. Use **Refresh models** in Settings whenever you want to fetch the catalog immediately.
 

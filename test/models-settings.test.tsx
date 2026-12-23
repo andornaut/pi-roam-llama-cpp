@@ -62,7 +62,7 @@ it("edits and saves the router URL", async () => {
     },
   } as unknown as ComponentProps<typeof LlamaUrlField>;
   page.render(<LlamaUrlField {...props} />);
-  const input = await page.screen.findByLabelText("llama.cpp URL");
+  const input = await page.screen.findByLabelText("URL");
   await page.user.clear(input);
   await page.user.type(input, "http://llamacpp.invalid:8080/v1");
   await page.user.click(page.screen.getByRole("button", { name: "Save URL" }));
