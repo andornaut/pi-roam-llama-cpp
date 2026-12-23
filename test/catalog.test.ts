@@ -15,6 +15,7 @@ import { type FakeRouter, json, startFakeRouter } from "./fake-router.ts";
 let fake: FakeRouter | undefined;
 afterEach(async () => {
   await fake?.close();
+  // eslint-disable-next-line require-atomic-updates -- Serialized cleanup clears the router after it closes.
   fake = undefined;
 });
 

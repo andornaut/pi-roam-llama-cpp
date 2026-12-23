@@ -54,6 +54,7 @@ beforeEach(async () => {
     }
     json(response, { models_autoload: true });
   });
+  // eslint-disable-next-line require-atomic-updates -- Serialized setup replaces the router before assigning its URL.
   process.env.PI_ROAM_LLAMA_CPP_URL = fake.url;
   k = await kindServer(
     { name: llamaCppPlugin.name, root: ROOT, server: llamaServer },
@@ -65,10 +66,15 @@ beforeEach(async () => {
 afterEach(async () => {
   await k?.close();
   await fake?.close();
+  // eslint-disable-next-line require-atomic-updates -- Serialized cleanup clears the server after it closes.
   k = undefined;
+  // eslint-disable-next-line require-atomic-updates -- Serialized cleanup clears the router after it closes.
   fake = undefined;
-  if (oldUrl === undefined) {delete process.env.PI_ROAM_LLAMA_CPP_URL;}
-  else {process.env.PI_ROAM_LLAMA_CPP_URL = oldUrl;}
+  if (oldUrl === undefined) {
+    delete process.env.PI_ROAM_LLAMA_CPP_URL;
+  } else {
+    process.env.PI_ROAM_LLAMA_CPP_URL = oldUrl;
+  }
 });
 
 it("refreshes the catalog, lists models and keeps the last good catalog after a failure", async () => {
@@ -195,14 +201,14 @@ it("changes the router URL and restores the default with a blank value", async (
 
 it("ignores a stale router response after a newer URL refresh", async () => {
   assert.ok(k && fake);
-  const slowStarted = Promise.withResolvers<void>();
-  const releaseSlow = Promise.withResolvers<void>();
+  const slowStarted = Promise.withResolvers<undefined>();
+  const releaseSlow = Promise.withResolvers<undefined>();
   const slow = await startFakeRouter((request, response) => {
     if (request.url === "/models") {
-      slowStarted.resolve();
+      slowStarted.resolve(undefined);
       void releaseSlow.promise.then(() => {
-        if (!response.destroyed)
-          {json(response, {
+        if (!response.destroyed) {
+          json(response, {
             data: [
               {
                 id: "stale-model",
@@ -210,7 +216,8 @@ it("ignores a stale router response after a newer URL refresh", async () => {
                 context_length: 4096,
               },
             ],
-          });}
+          });
+        }
       });
       return;
     }
@@ -235,7 +242,9 @@ it("ignores a stale router response after a newer URL refresh", async () => {
       await ref.setUrl!({ url: slow.url }, ctx);
       const started = await Promise.race([
         slowStarted.promise.then(() => true),
-        new Promise<false>((resolve) => setTimeout(() => resolve(false), 2000)),
+        new Promise<false>((resolve) => {
+          setTimeout(() => resolve(false), 2000);
+        }),
       ]);
       assert.equal(started, true, "the slow router received the request");
 
@@ -248,8 +257,10 @@ it("ignores a stale router response after a newer URL refresh", async () => {
         within("the newer router refresh", ctx),
       );
       const newer = ref.modelsRefreshedAt.value;
-      releaseSlow.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      releaseSlow.resolve(undefined);
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
       assert.deepEqual(ref.modelsRefreshedAt.value, newer);
       assert.equal(ref.url!.value, fake?.url);
       const models = await ref.models.watch(ctx);
@@ -260,7 +271,7 @@ it("ignores a stale router response after a newer URL refresh", async () => {
       await models.stop();
     });
   } finally {
-    releaseSlow.resolve();
+    releaseSlow.resolve(undefined);
     await slow.close();
   }
 });

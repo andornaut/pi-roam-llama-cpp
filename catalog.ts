@@ -62,10 +62,12 @@ const EFFORT_KWARGS = {
 /** A router address without a trailing slash or `/v1`; query strings and fragments are discarded. */
 export function normalizeServerUrl(value: string): string {
   const url = new URL(value.trim());
-  if (url.protocol !== "http:" && url.protocol !== "https:")
-    {throw new Error("Server URL must use http or https");}
-  if (url.username !== "" || url.password !== "")
-    {throw new Error("Server URL must not include credentials");}
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("Server URL must use http or https");
+  }
+  if (url.username !== "" || url.password !== "") {
+    throw new Error("Server URL must not include credentials");
+  }
   url.hash = "";
   url.search = "";
   url.pathname = url.pathname.replace(/\/+$/u, "").replace(/\/v1$/u, "") || "/";
@@ -127,7 +129,9 @@ export function modelIsSelectable(
   model: RouterModel,
   routerAutoload: boolean,
 ): boolean {
-  if (isLoadedOrSleeping(model)) {return true;}
+  if (isLoadedOrSleeping(model)) {
+    return true;
+  }
   return (
     routerAutoload &&
     model.status.value === "unloaded" &&
@@ -151,8 +155,9 @@ async function requestProps(
   signal?: AbortSignal,
 ): Promise<RouterProps> {
   const value = await requestJson(serverUrl, path, signal);
-  if (!isRecord(value))
-    {throw new Error("llama.cpp returned invalid router properties");}
+  if (!isRecord(value)) {
+    throw new Error("llama.cpp returned invalid router properties");
+  }
   const caps = isRecord(value.chat_template_caps)
     ? value.chat_template_caps
     : undefined;
@@ -187,7 +192,9 @@ async function requestJson(
       signal: linked,
     });
   } catch (error) {
-    if (linked.aborted) {throw error;}
+    if (linked.aborted) {
+      throw error;
+    }
     throw new Error(`Could not reach llama.cpp server at ${normalized}`, {
       cause: error,
     });
@@ -211,8 +218,9 @@ async function requestJson(
 }
 
 function parseCatalog(payload: unknown): RouterModel[] {
-  if (!isRecord(payload) || !Array.isArray(payload.data))
-    {throw new Error("llama.cpp returned an invalid model catalog");}
+  if (!isRecord(payload) || !Array.isArray(payload.data)) {
+    throw new Error("llama.cpp returned an invalid model catalog");
+  }
   return payload.data.map((entry) => {
     if (
       !isRecord(entry) ||
@@ -274,22 +282,30 @@ function contextWindowOf(
   previous: ChatModel | undefined,
 ): number {
   const runtime = model.meta?.n_ctx;
-  if (runtime !== undefined && runtime > 0) {return runtime;}
+  if (runtime !== undefined && runtime > 0) {
+    return runtime;
+  }
   const args = model.status.args ?? [];
   for (let index = 0; index < args.length - 1; index++) {
-    if (!CONTEXT_FLAGS.includes(args[index] ?? "")) {continue;}
+    if (!CONTEXT_FLAGS.includes(args[index] ?? "")) {
+      continue;
+    }
     const configured = Number(args[index + 1]);
-    if (Number.isSafeInteger(configured) && configured > 0) {return configured;}
+    if (Number.isSafeInteger(configured) && configured > 0) {
+      return configured;
+    }
   }
-  if (previous !== undefined && previous.contextWindow > 0)
-    {return previous.contextWindow;}
+  if (previous !== undefined && previous.contextWindow > 0) {
+    return previous.contextWindow;
+  }
   const trained = model.meta?.n_ctx_train ?? model.context_length;
   return trained !== undefined && trained > 0 ? trained : 128_000;
 }
 
 function storedThinking(model: ChatModel | undefined): Thinking {
-  if (model === undefined)
-    {return { reasoning: false, compat: NO_THINKING_COMPAT };}
+  if (model === undefined) {
+    return { reasoning: false, compat: NO_THINKING_COMPAT };
+  }
   const { chatTemplateKwargs, thinkingFormat } = (model.compat ?? {}) as {
     readonly thinkingFormat?: string;
     readonly chatTemplateKwargs?: unknown;
@@ -316,8 +332,9 @@ export function thinkingFromProps(props: RouterProps): Thinking {
     const map: Record<string, string | null> = levels.has("none")
       ? { off: "none" }
       : {};
-    for (const level of EFFORT_LEVELS)
-      {map[level] = levels.has(level) ? level : null;}
+    for (const level of EFFORT_LEVELS) {
+      map[level] = levels.has(level) ? level : null;
+    }
     return {
       reasoning: true,
       thinkingLevelMap: map as Model<Api>["thinkingLevelMap"],
@@ -366,14 +383,17 @@ function presetRepos(
 ): PresetRepo[] {
   const repos: PresetRepo[] = [];
   for (const model of catalog) {
-    if (model.source !== "preset") {continue;}
+    if (model.source !== "preset") {
+      continue;
+    }
     const args = model.status.args ?? [];
     for (let index = 0; index < args.length - 1; index++) {
-      if (args[index] === flag)
-        {repos.push({
+      if (args[index] === flag) {
+        repos.push({
           preset: model.id,
           repo: (args[index + 1] ?? "").toLowerCase(),
-        });}
+        });
+      }
     }
   }
   return repos;
@@ -391,7 +411,9 @@ function kindOf(
       return { type: "models-dir" };
     case "cache": {
       const repo = repos.find((entry) => cacheEntryOf(model.id, entry.repo));
-      if (repo) {return { type: "preset-repo", preset: repo.preset };}
+      if (repo) {
+        return { type: "preset-repo", preset: repo.preset };
+      }
       const draft = drafts.find((entry) => cacheEntryOf(model.id, entry.repo));
       return draft
         ? { type: "preset-draft", preset: draft.preset }
@@ -408,18 +430,26 @@ function cacheEntryOf(id: string, repo: string): boolean {
 }
 
 function llamaModelMetadata(kind: ModelKind): { rank: number; label?: string } {
+  let metadata: { rank: number; label?: string };
   switch (kind.type) {
     case "preset":
-      return { rank: 0, label: "preset" };
+      metadata = { rank: 0, label: "preset" };
+      break;
     case "models-dir":
-      return { rank: 0, label: "models-dir" };
+      metadata = { rank: 0, label: "models-dir" };
+      break;
     case "cache":
-      return { rank: 1, label: "hf cache" };
+      metadata = { rank: 1, label: "hf cache" };
+      break;
     case "preset-repo":
-      return { rank: 2, label: `hf cache · same repo as ${kind.preset}` };
+      metadata = { rank: 2, label: `hf cache · same repo as ${kind.preset}` };
+      break;
     case "preset-draft":
-      return { rank: 3, label: `hf cache · draft for ${kind.preset}` };
+      metadata = { rank: 3, label: `hf cache · draft for ${kind.preset}` };
+      break;
     case "unknown":
-      return { rank: 0 };
+      metadata = { rank: 0 };
+      break;
   }
+  return metadata;
 }

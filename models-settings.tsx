@@ -123,12 +123,15 @@ export function LlamaUrlField({
   const dirty = typed !== url;
   const invalid = !validUrl(typed);
   const save = async () => {
-    if (configure === undefined || !dirty || invalid || action.pending) {return;}
+    if (configure === undefined || !dirty || invalid || action.pending) {
+      return;
+    }
     const result = await action.run((ctx) =>
       configure.setUrl({ url: typed }, ctx),
     );
-    if (result.kind === "done")
-      {setDraft((current) => (current === draft ? undefined : current));}
+    if (result.kind === "done") {
+      setDraft((current) => (current === draft ? undefined : current));
+    }
   };
   if (configure === undefined) {
     return (
@@ -187,15 +190,18 @@ export function RefreshIntervalField({
   const dirty = typed !== current;
   const invalid = !validRefreshSeconds(typed);
   const save = async () => {
-    if (configure === undefined || !dirty || invalid || action.pending) {return;}
+    if (configure === undefined || !dirty || invalid || action.pending) {
+      return;
+    }
     const seconds = typed === "" ? DEFAULT_REFRESH_SECONDS : Number(typed);
     const result = await action.run((ctx) =>
       configure.setRefreshSeconds({ refreshSeconds: seconds }, ctx),
     );
-    if (result.kind === "done")
-      {setDraft((currentDraft) =>
+    if (result.kind === "done") {
+      setDraft((currentDraft) =>
         currentDraft === draft ? undefined : currentDraft,
-      );}
+      );
+    }
   };
   if (configure === undefined) {
     return (
@@ -238,8 +244,12 @@ export function RefreshIntervalField({
 }
 
 function validRefreshSeconds(value: string): boolean {
-  if (value === "") {return true;}
-  if (!/^\d+$/.test(value)) {return false;}
+  if (value === "") {
+    return true;
+  }
+  if (!/^\d+$/.test(value)) {
+    return false;
+  }
   const seconds = Number(value);
   return (
     Number.isSafeInteger(seconds) &&
@@ -249,7 +259,9 @@ function validRefreshSeconds(value: string): boolean {
 }
 
 function validUrl(value: string): boolean {
-  if (value === "") {return true;}
+  if (value === "") {
+    return true;
+  }
   try {
     const url = new URL(value);
     return (

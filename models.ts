@@ -143,26 +143,32 @@ export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
     const writeUrl = (url: string, ctx: Context) =>
       self.tx(async (tx) => {
         const current = await tx.get(urls, { id: URL_ID });
-        if (current === undefined)
-          {tx.put(urls, {
+        if (current === undefined) {
+          tx.put(urls, {
             id: URL_ID,
             url,
             refreshSeconds: DEFAULT_REFRESH_SECONDS,
-          });}
-        else {tx.update(urls, { id: URL_ID }, { url });}
+          });
+        } else {
+          tx.update(urls, { id: URL_ID }, { url });
+        }
         return null;
       }, ctx);
     const writeRefreshSeconds = (refreshSeconds: number, ctx: Context) =>
       self.tx(async (tx) => {
         const current = await tx.get(urls, { id: URL_ID });
-        if (current === undefined)
-          {tx.put(urls, { id: URL_ID, url: "", refreshSeconds });}
-        else {tx.update(urls, { id: URL_ID }, { refreshSeconds });}
+        if (current === undefined) {
+          tx.put(urls, { id: URL_ID, url: "", refreshSeconds });
+        } else {
+          tx.update(urls, { id: URL_ID }, { refreshSeconds });
+        }
         return null;
       }, ctx);
     self.open(
       async (ctx) => {
-        if (ctx.abortSignal !== undefined) {catalog.endsWith(ctx.abortSignal);}
+        if (ctx.abortSignal !== undefined) {
+          catalog.endsWith(ctx.abortSignal);
+        }
         const stored = await readSettings(ctx);
         storedUrl.set(stored.url);
         storedRefreshSeconds.set(stored.refreshSeconds);
@@ -256,11 +262,12 @@ export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
     making: async ({ input }, ctx) => {
       const offered = await ctx.get(LlamaModelsOffered, {});
       await offered.setUrl({ url: input.url ?? "" }, ctx);
-      if (input.refreshSeconds !== undefined)
-        {await offered.setRefreshSeconds(
+      if (input.refreshSeconds !== undefined) {
+        await offered.setRefreshSeconds(
           { refreshSeconds: input.refreshSeconds },
           ctx,
-        );}
+        );
+      }
     },
     deleted: async (_thing, ctx) => {
       const offered = await ctx.get(LlamaModelsOffered, {});
@@ -299,18 +306,24 @@ class LlamaCatalog {
   endsWith(ended: AbortSignal): void {
     this.#ended = ended;
     ended.addEventListener("abort", () => this.#runs.abort(), { once: true });
-    if (ended.aborted) {this.#runs.abort();}
+    if (ended.aborted) {
+      this.#runs.abort();
+    }
   }
 
   /** Follows a router address, cancelling the old catalog and fetching the new one at once. */
   follow(serverUrl: string): void {
     const normalized = normalizeServerUrl(serverUrl);
-    if (this.#followed && normalized === this.#serverUrl) {return;}
+    if (this.#followed && normalized === this.#serverUrl) {
+      return;
+    }
     this.#followed = true;
     this.#serverUrl = normalized;
     this.#runs.abort();
     this.#runs = new AbortController();
-    if (this.#ended?.aborted === true) {this.#runs.abort();}
+    if (this.#ended?.aborted === true) {
+      this.#runs.abort();
+    }
     this.#listing.set(INITIAL);
     this.#lastRefreshFailed = false;
     this.#schedule.dueAt(0);
@@ -322,8 +335,9 @@ class LlamaCatalog {
     if (
       this.#listing.value.refreshedAt.kind === "refreshed" &&
       !this.#lastRefreshFailed
-    )
-      {this.#schedule.dueIn(refreshSeconds * 1000);}
+    ) {
+      this.#schedule.dueIn(refreshSeconds * 1000);
+    }
   }
 
   /** Runs scheduled refreshes until the object's live context ends. */
@@ -332,7 +346,9 @@ class LlamaCatalog {
       try {
         await this.refresh(context);
       } catch (error) {
-        if (context.abortSignal?.aborted === true) {throw error;}
+        if (context.abortSignal?.aborted === true) {
+          throw error;
+        }
         reportError(
           "andornaut.llama-cpp: the model catalog was not refreshed",
           error,
@@ -353,7 +369,9 @@ class LlamaCatalog {
     );
     const runs = this.#runs;
     const signals = [runs.signal, AbortSignal.timeout(15_000)];
-    if (context.abortSignal !== undefined) {signals.push(context.abortSignal);}
+    if (context.abortSignal !== undefined) {
+      signals.push(context.abortSignal);
+    }
     const signal = AbortSignal.any(signals);
     try {
       const models = await readRouterCatalog(this.#serverUrl, previous, signal);
@@ -366,10 +384,14 @@ class LlamaCatalog {
       this.#lastRefreshFailed = false;
       this.#schedule.dueIn(this.#refreshSeconds.value * 1000);
     } catch (error) {
-      if (runs.signal.aborted) {return;}
+      if (runs.signal.aborted) {
+        return;
+      }
       this.#lastRefreshFailed = true;
       this.#schedule.dueIn(CATALOG_RETRY_MS);
-      if (signal.aborted && context.abortSignal?.aborted === true) {return;}
+      if (signal.aborted && context.abortSignal?.aborted === true) {
+        return;
+      }
       if (this.#listing.value.refreshedAt.kind === "never") {
         this.#listing.set({
           ...this.#listing.value,

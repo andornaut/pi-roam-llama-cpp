@@ -35,6 +35,7 @@ it("schedules a delayed retry after a timeout", async () => {
   }) as typeof setTimeout;
   try {
     fake = await startFakeRouter(() => {});
+    // eslint-disable-next-line require-atomic-updates -- Serialized setup; finally restores the environment.
     process.env.PI_ROAM_LLAMA_CPP_URL = fake.url;
     k = await kindServer(
       { name: llamaCppPlugin.name, root: ROOT, server: llamaServer },
@@ -47,7 +48,10 @@ it("schedules a delayed retry after a timeout", async () => {
         (ms) => ms >= CATALOG_RETRY_MS - 1000 && ms <= CATALOG_RETRY_MS,
       );
     while (!retryScheduled() && Date.now() < deadline) {
-      await new Promise((resolve) => nativeSetTimeout(resolve, 10));
+      // eslint-disable-next-line no-await-in-loop -- Each poll starts after the previous delay.
+      await new Promise((resolve) => {
+        nativeSetTimeout(resolve, 10);
+      });
     }
     assert.ok(retryScheduled(), `retry delays seen: ${delays.join(", ")}`);
   } finally {
@@ -55,7 +59,11 @@ it("schedules a delayed retry after a timeout", async () => {
     await fake?.close();
     AbortSignal.timeout = nativeTimeout;
     globalThis.setTimeout = nativeSetTimeout;
-    if (oldUrl === undefined) {delete process.env.PI_ROAM_LLAMA_CPP_URL;}
-    else {process.env.PI_ROAM_LLAMA_CPP_URL = oldUrl;}
+    if (oldUrl === undefined) {
+      delete process.env.PI_ROAM_LLAMA_CPP_URL;
+    } else {
+      // eslint-disable-next-line require-atomic-updates -- Serialized cleanup restores the saved environment.
+      process.env.PI_ROAM_LLAMA_CPP_URL = oldUrl;
+    }
   }
 });

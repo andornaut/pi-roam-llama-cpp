@@ -140,9 +140,12 @@ it("rejects invalid refresh intervals without saving them", async () => {
   const input = await page.screen.findByLabelText("Refresh interval (seconds)");
   const save = page.screen.getByRole("button", { name: "Save interval" });
   for (const value of ["0", "86401", "1.5", "abc"]) {
+    // eslint-disable-next-line no-await-in-loop -- Clear the field before entering the next value.
     await page.user.clear(input);
+    // eslint-disable-next-line no-await-in-loop -- Type only after the field is clear.
     await page.user.type(input, value);
     assert.equal((save as HTMLButtonElement).disabled, true);
+    // eslint-disable-next-line no-await-in-loop -- Read the error after this input is processed.
     await page.screen.findByText(
       "Enter a whole number from 1 to 86400, or leave blank for 300 seconds.",
     );
