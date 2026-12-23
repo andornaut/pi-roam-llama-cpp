@@ -35,8 +35,6 @@ pi-roam plugin install git:github.com/andornaut/pi-roam-llama-cpp
 
 Restart Pi Roam if the Plugins page requests it. A foreground server started with `pi-roam server` must be restarted by its operator.
 
-Apply edits with **Plugins → Apply** or `pi-roam apply`. After changing `package.json` or its lockfile, run `npm install --ignore-scripts` and restart Pi Roam.
-
 ## Configuration
 
 Open the **llama.cpp** provider's Settings, edit **URL**, and choose **Save URL**. HTTP and HTTPS addresses are accepted, with or without a trailing `/v1`. Embedded credentials are rejected. Saving stores the address in Pi Roam, clears the old router's catalog, and fetches the new router immediately—no environment edit or restart is needed.
@@ -45,7 +43,7 @@ The URL is shared with everyone and all agent workers, not a personal preference
 
 ### Refresh events
 
-There is no refresh interval. The catalog is fetched:
+The catalog is fetched:
 
 - when Pi Roam starts, or the plugin is installed or reloaded, also with no page open;
 - when a new **URL** is saved, or someone chooses **Refresh models**;
@@ -59,11 +57,11 @@ A router without the event stream is fetched at the start and on demand only: ch
 
 Leave the URL field blank and save to restore the fallback address. The fallback comes from `PI_ROAM_LLAMA_CPP_URL` in the Pi Roam server's environment, or `http://127.0.0.1:9931` when that variable is unset. The variable is optional and is useful only for preconfiguring the default; it is not needed for normal use. A loopback fallback refers to the Pi Roam server machine, not the browser machine.
 
-### Example: our current configuration
+### Example configuration
 
-The saved **URL** takes precedence. A blank saved value uses `PI_ROAM_LLAMA_CPP_URL`, then the built-in loopback default when the variable is unset. The current saved URL and environment fallback use the same router, represented here by `http://llamacpp.example.com:8080`; the loopback default is represented by `http://loopback.example.com:9931`. These are documentation placeholders, not live endpoints. Router autoload is enabled. Authenticated routers, decision/classifier models, image generation, and plugin-managed load, unload and download controls are not enabled.
+A saved **URL** takes precedence over the fallback. A blank value uses `PI_ROAM_LLAMA_CPP_URL`, then the built-in loopback default when the variable is unset. For example, both can use `http://llamacpp.example.com:8080`; the loopback default can be represented by `http://loopback.example.com:9931`. These are documentation placeholders, not live endpoints. Router autoload is enabled. Authenticated routers, decision/classifier models, image generation, and plugin-managed load, unload and download controls are not enabled.
 
-The complete native fallback configuration is this systemd drop-in; the provider's saved **URL** contains the same placeholder router address:
+The native fallback can be configured with this systemd drop-in; a saved **URL** can contain the same placeholder router address:
 
 ```ini
 ; /path/to/pi/.config/systemd/user/pi-roam.service.d/llama-cpp-endpoint.conf
