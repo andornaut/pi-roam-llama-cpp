@@ -1,6 +1,7 @@
 // The provider's status line on Pi Roam's page stand-ins.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
+
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -9,6 +10,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import type { ComponentProps } from "react";
+
 import {
   LlamaModelsStatus,
   LlamaUrlField,

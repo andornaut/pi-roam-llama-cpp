@@ -17,6 +17,7 @@ import {
   ModelsRow,
 } from "@earendil-works/pi-roam/v1/web/providers";
 import { useState } from "react";
+
 import {
   DEFAULT_REFRESH_SECONDS,
   type LlamaCppModels,
@@ -66,8 +67,8 @@ export function LlamaModelsSettings({
     info,
     models,
     modelsRefreshedAt: refreshed,
-    url,
     refreshSeconds,
+    url,
   } = held.data;
   const manage = readOnly ? undefined : held.can.manage;
   const configure = readOnly ? undefined : held.can.configure;
@@ -108,8 +109,8 @@ export function LlamaModelsSettings({
 
 /** An editor's URL field. Saving normalizes the address and immediately follows the new router. */
 export function LlamaUrlField({
-  url,
   configure,
+  url,
 }: {
   readonly url: string;
   readonly configure: UrlConfigure | undefined;
@@ -122,12 +123,12 @@ export function LlamaUrlField({
   const dirty = typed !== url;
   const invalid = !validUrl(typed);
   const save = async () => {
-    if (configure === undefined || !dirty || invalid || action.pending) return;
+    if (configure === undefined || !dirty || invalid || action.pending) {return;}
     const result = await action.run((ctx) =>
       configure.setUrl({ url: typed }, ctx),
     );
     if (result.kind === "done")
-      setDraft((current) => (current === draft ? undefined : current));
+      {setDraft((current) => (current === draft ? undefined : current));}
   };
   if (configure === undefined) {
     return (
@@ -171,8 +172,8 @@ export function LlamaUrlField({
 
 /** An editor's refresh-interval field. Blank restores the five-minute default. */
 export function RefreshIntervalField({
-  refreshSeconds,
   configure,
+  refreshSeconds,
 }: {
   readonly refreshSeconds: number;
   readonly configure: RefreshConfigure | undefined;
@@ -186,15 +187,15 @@ export function RefreshIntervalField({
   const dirty = typed !== current;
   const invalid = !validRefreshSeconds(typed);
   const save = async () => {
-    if (configure === undefined || !dirty || invalid || action.pending) return;
+    if (configure === undefined || !dirty || invalid || action.pending) {return;}
     const seconds = typed === "" ? DEFAULT_REFRESH_SECONDS : Number(typed);
     const result = await action.run((ctx) =>
       configure.setRefreshSeconds({ refreshSeconds: seconds }, ctx),
     );
     if (result.kind === "done")
-      setDraft((currentDraft) =>
+      {setDraft((currentDraft) =>
         currentDraft === draft ? undefined : currentDraft,
-      );
+      );}
   };
   if (configure === undefined) {
     return (
@@ -237,8 +238,8 @@ export function RefreshIntervalField({
 }
 
 function validRefreshSeconds(value: string): boolean {
-  if (value === "") return true;
-  if (!/^\d+$/.test(value)) return false;
+  if (value === "") {return true;}
+  if (!/^\d+$/.test(value)) {return false;}
   const seconds = Number(value);
   return (
     Number.isSafeInteger(seconds) &&
@@ -248,7 +249,7 @@ function validRefreshSeconds(value: string): boolean {
 }
 
 function validUrl(value: string): boolean {
-  if (value === "") return true;
+  if (value === "") {return true;}
   try {
     const url = new URL(value);
     return (

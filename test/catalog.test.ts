@@ -1,6 +1,7 @@
 // Router URL handling, model selection, metadata conversion and thinking detection against a fake router.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
+
 import {
   type ChatModel,
   inferenceUrl,

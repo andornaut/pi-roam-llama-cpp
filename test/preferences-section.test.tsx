@@ -1,6 +1,7 @@
 // The global Preferences section on page stand-ins: registration, dynamic provider discovery and access checks.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
+
 import {
   BACKGROUND_CONTEXT as context,
   type ListOf,
@@ -21,6 +22,7 @@ import {
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
+
 import { LLAMA_PROVIDER, LlamaCppModels } from "../contract.ts";
 import { llamaCppPlugin } from "../plugin.ts";
 import { LlamaPreferencesSection } from "../preferences-section.tsx";

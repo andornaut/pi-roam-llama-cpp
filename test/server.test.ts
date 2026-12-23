@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import {
   BACKGROUND_CONTEXT as context,
   type SessionId,
@@ -12,6 +13,7 @@ import {
   kindServer,
   within,
 } from "@earendil-works/pi-roam/v1/testing";
+
 import { DEFAULT_REFRESH_SECONDS, LlamaCppModels } from "../contract.ts";
 import { llamaCppPlugin } from "../plugin.ts";
 import llamaServer from "../server.ts";
@@ -65,8 +67,8 @@ afterEach(async () => {
   await fake?.close();
   k = undefined;
   fake = undefined;
-  if (oldUrl === undefined) delete process.env.PI_ROAM_LLAMA_CPP_URL;
-  else process.env.PI_ROAM_LLAMA_CPP_URL = oldUrl;
+  if (oldUrl === undefined) {delete process.env.PI_ROAM_LLAMA_CPP_URL;}
+  else {process.env.PI_ROAM_LLAMA_CPP_URL = oldUrl;}
 });
 
 it("refreshes the catalog, lists models and keeps the last good catalog after a failure", async () => {
@@ -200,7 +202,7 @@ it("ignores a stale router response after a newer URL refresh", async () => {
       slowStarted.resolve();
       void releaseSlow.promise.then(() => {
         if (!response.destroyed)
-          json(response, {
+          {json(response, {
             data: [
               {
                 id: "stale-model",
@@ -208,7 +210,7 @@ it("ignores a stale router response after a newer URL refresh", async () => {
                 context_length: 4096,
               },
             ],
-          });
+          });}
       });
       return;
     }

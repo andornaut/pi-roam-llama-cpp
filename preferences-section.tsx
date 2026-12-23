@@ -14,6 +14,7 @@ import {
   useWorkspace,
   ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
+
 import { LlamaCppModels } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -36,12 +37,12 @@ function OpenLlama({ pi }: { readonly pi: WorkspaceId }) {
           .find((id) => id !== undefined)
       : undefined;
   const held = useThing(LlamaCppModels, pi, thing, NO_READ);
-  if (thing === undefined || held.kind !== "ready") return null;
+  if (thing === undefined || held.kind !== "ready") {return null;}
   if (
     held.held.can.readUrl === undefined &&
     held.held.can.configure === undefined
   )
-    return null;
+    {return null;}
   return (
     <Stack align="stretch" gap="small">
       <RowNote>{t("preferencesHint")}</RowNote>
