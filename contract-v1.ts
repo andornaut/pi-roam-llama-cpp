@@ -5,9 +5,9 @@ import { llamaCppPlugin } from "./plugin.ts";
 
 /** The original seeded provider, before its URL became editable in Settings. */
 export const LlamaCppModelsV1 = llamaCppPlugin.thing("models", {
-	implements: ModelProvider,
-	version: 1,
-	ticks: {},
-	input: obj({}),
-	seed: { name: "llama.cpp", input: {} },
+  implements: ModelProvider,
+  version: 1,
+  ticks: {},
+  input: obj({}),
+  seed: { name: "llama.cpp", input: {} },
 });

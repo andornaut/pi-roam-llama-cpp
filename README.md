@@ -108,6 +108,7 @@ For host-side checks:
 
 ```bash
 npm install --ignore-scripts
+npx husky
 npm run format
 npm run check
 npm test

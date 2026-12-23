@@ -1,8 +1,8 @@
 {
-	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "andornaut.llama-cpp",
-	"version": "0.1.0",
-	"title": "llama.cpp",
-	"description": "Live llama.cpp router models for Pi Roam, with OpenAI-compatible chat and automatic catalog refresh.",
-	"requires": ["pi.providers"]
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "andornaut.llama-cpp",
+  "version": "0.1.0",
+  "title": "llama.cpp",
+  "description": "Live llama.cpp router models for Pi Roam, with OpenAI-compatible chat and automatic catalog refresh.",
+  "requires": ["pi.providers"]
 }

@@ -2,15 +2,16 @@
 import { llamaCppPlugin } from "./plugin.ts";
 
 export const messages = llamaCppPlugin.messages({
-	en: {
-		modelsTitle: "llama.cpp",
-		modelsStatus: "Signed in · local llama.cpp server",
-		catalogFailed: "Couldn't list llama.cpp models",
-		tickReadUrl: "Read the llama.cpp router URL",
-		tickConfigure: "Change the llama.cpp router URL",
-		url: "llama.cpp URL",
-		urlSave: "Save URL",
-		urlHint: "Router address, with or without /v1. Leave blank to use the environment or default address.",
-		urlInvalid: "Enter an HTTP or HTTPS URL without embedded credentials.",
-	},
+  en: {
+    modelsTitle: "llama.cpp",
+    modelsStatus: "Signed in · local llama.cpp server",
+    catalogFailed: "Couldn't list llama.cpp models",
+    tickReadUrl: "Read the llama.cpp router URL",
+    tickConfigure: "Change the llama.cpp router URL",
+    url: "llama.cpp URL",
+    urlSave: "Save URL",
+    urlHint:
+      "Router address, with or without /v1. Leave blank to use the environment or default address.",
+    urlInvalid: "Enter an HTTP or HTTPS URL without embedded credentials.",
+  },
 });

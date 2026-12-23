@@ -12,18 +12,21 @@ export const RouterUrl = str({ max: 2048 });
 
 /** Version 2: the original provider plus an editable, world-readable URL and an editor's URL method. */
 export const LlamaCppModels = LlamaCppModelsV1.evolve(
-	(e) =>
-		e
-			.addState("url", RouterUrl)
-			.addMethod("setUrl", obj({ url: RouterUrl }), RouterUrl)
-			.addTick("configure", {
-				label: messages.message("tickConfigure"),
-				gives: ["read", "url", "setUrl"],
-			})
-			.addTick("readUrl", { label: messages.message("tickReadUrl"), gives: ["url"] }),
-	{
-		for: { configure: "people" },
-		atLeast: { configure: editor, readUrl: viewer },
-		input: obj({ url: opt(RouterUrl) }),
-	},
+  (e) =>
+    e
+      .addState("url", RouterUrl)
+      .addMethod("setUrl", obj({ url: RouterUrl }), RouterUrl)
+      .addTick("configure", {
+        label: messages.message("tickConfigure"),
+        gives: ["read", "url", "setUrl"],
+      })
+      .addTick("readUrl", {
+        label: messages.message("tickReadUrl"),
+        gives: ["url"],
+      }),
+  {
+    for: { configure: "people" },
+    atLeast: { configure: editor, readUrl: viewer },
+    input: obj({ url: opt(RouterUrl) }),
+  },
 );
