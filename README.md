@@ -7,7 +7,7 @@ Live [llama.cpp router](https://llama.app/) models for Pi Roam. The plugin reads
 
 ## Features
 
-- Live model discovery with a five-minute refresh interval and a manual **Refresh models** action
+- Live model discovery with a shared, editable refresh interval (five minutes by default) and a manual **Refresh models** action
 - Loaded and sleeping models always selectable; unloaded models selectable when router autoload is enabled
 - Context-window, image-input, source-label and ranking metadata from the router
 - Thinking levels from loaded and sleeping models' chat templates, retained for unloaded models while the plugin keeps its last catalog
@@ -45,7 +45,9 @@ Installation asks for confirmation; noninteractive use requires `--yes`. Apply e
 
 Open the **llama.cpp** provider's Settings, edit **llama.cpp URL**, and choose **Save URL**. HTTP and HTTPS addresses are accepted, with or without a trailing `/v1`. Embedded credentials are rejected. Saving stores the address in Pi Roam, clears the old router's catalog, and fetches the new router immediately—no environment edit or restart is needed.
 
-Leave the field blank and save to restore the fallback address. The fallback comes from `PI_ROAM_LLAMA_CPP_URL` in the Pi Roam server's environment, or `http://127.0.0.1:9931` when that variable is unset. The variable is optional and is useful only for preconfiguring the default; it is not needed for normal use. A loopback fallback refers to the Pi Roam server machine, not the browser machine.
+Provider Settings also has **Refresh interval (seconds)**. It is shared with everyone and all agent workers, not a personal preference. Enter a whole number from 1 to 86400, or leave it blank and save to restore 300 seconds (5 minutes). The new interval applies to normal refreshes after a successful fetch; the initial fetch remains immediate, failures still retry after 30 seconds, and requests still time out after 15 seconds. Global **Preferences → llama.cpp** links to these same shared provider Settings.
+
+Leave the URL field blank and save to restore the fallback address. The fallback comes from `PI_ROAM_LLAMA_CPP_URL` in the Pi Roam server's environment, or `http://127.0.0.1:9931` when that variable is unset. The variable is optional and is useful only for preconfiguring the default; it is not needed for normal use. A loopback fallback refers to the Pi Roam server machine, not the browser machine.
 
 ### Example: our current configuration
 
@@ -65,14 +67,14 @@ With this configuration:
 
 - **Provider:** one `llama.cpp` provider backed by the example router.
 - **Catalog:** chat models advertised by the router are selectable, including unloaded models while autoload is enabled. The last good catalog remains available after a refresh failure.
-- **Refresh:** automatic every five minutes and on demand; failed refreshes retry after 30 seconds, and requests time out after 15 seconds.
+- **Refresh:** automatic at the shared interval (five minutes by default) and on demand; failed refreshes retry after 30 seconds, and requests time out after 15 seconds.
 - **Compatibility:** advertised image input is supported; decision/classifier models, image generation, authenticated routers, and load/unload/download controls are not.
-- **Changes and restarts:** saving a URL clears the old catalog and fetches the new router immediately. The saved URL survives provider reloads; a Pi Roam restart starts with an empty in-memory catalog until the first successful fetch.
+- **Changes and restarts:** saving a URL clears the old catalog and fetches the new router immediately. The saved URL and refresh interval survive provider reloads; a Pi Roam restart starts with an empty in-memory catalog until the first successful fetch.
 
 ## Usage
 
 1. Start the llama.cpp router and make sure its model presets are available.
-2. If needed, set **llama.cpp URL** in the provider's Settings and choose **Save URL**.
+2. If needed, set **llama.cpp URL** and **Refresh interval (seconds)** in the provider's Settings and save your changes. Global **Preferences → llama.cpp** opens the same Settings.
 3. Open Pi Roam's model picker and choose a model under **llama.cpp**.
 4. Use **Refresh models** in Settings whenever you want to fetch the catalog immediately.
 
@@ -80,7 +82,7 @@ The router loads an unloaded model on demand when autoload is enabled. This plug
 
 ## Privacy and safety
 
-People with Edit access can change the endpoint in Settings. Prompts, tool definitions and attachments are sent to that router when a chosen model answers. Use loopback or a trusted private network: plain HTTP is not encrypted. The URL field rejects embedded credentials.
+People with Edit access can change the endpoint and shared refresh interval in Settings. Prompts, tool definitions and attachments are sent to that router when a chosen model answers. Use loopback or a trusted private network: plain HTTP is not encrypted. The URL field rejects embedded credentials.
 
 The catalog contains model IDs and metadata only. The plugin does not intentionally write prompts, responses or router credentials to Pi Roam's stores or logs.
 
@@ -91,7 +93,7 @@ The catalog contains model IDs and metadata only. The plugin does not intentiona
 - No load, unload or download controls yet; use the router's own interface for those operations.
 - The router must allow the placeholder key `local`; authenticated routers need a later credential integration.
 - Thinking metadata for a never-loaded model is unavailable until that model has run and a later catalog refresh retains it.
-- The URL is stored in Pi Roam, but the catalog is in memory. A restart begins with an empty catalog until the first successful fetch.
+- The URL and refresh interval are stored in Pi Roam, but the catalog is in memory. A restart begins with an empty catalog until the first successful fetch.
 
 ## Developing
 

@@ -12,7 +12,7 @@ import {
   kindServer,
   within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { LlamaCppModels } from "../contract.ts";
+import { DEFAULT_REFRESH_SECONDS, LlamaCppModels } from "../contract.ts";
 import { llamaCppPlugin } from "../plugin.ts";
 import llamaServer from "../server.ts";
 import { type FakeRouter, json, startFakeRouter } from "./fake-router.ts";
@@ -189,6 +189,144 @@ it("changes the router URL and restores the default with a blank value", async (
   } finally {
     await other.close();
   }
+});
+
+it("ignores a stale router response after a newer URL refresh", async () => {
+  assert.ok(k && fake);
+  const slowStarted = Promise.withResolvers<void>();
+  const releaseSlow = Promise.withResolvers<void>();
+  const slow = await startFakeRouter((request, response) => {
+    if (request.url === "/models") {
+      slowStarted.resolve();
+      void releaseSlow.promise.then(() => {
+        if (!response.destroyed)
+          json(response, {
+            data: [
+              {
+                id: "stale-model",
+                status: { value: "unloaded" },
+                context_length: 4096,
+              },
+            ],
+          });
+      });
+      return;
+    }
+    json(response, { models_autoload: true });
+  });
+  try {
+    const ann = await k.person("Ann");
+    const provider = await k.thingIn(k.pi, "llama.cpp");
+    await k.role(
+      k.pi,
+      provider,
+      { kind: "person", person: ann.person },
+      "admin",
+    );
+    await k.holding(ann, k.pi, provider, async (ref, ctx) => {
+      await until(
+        ref.modelsRefreshedAt,
+        ({ kind }) => kind === "refreshed",
+        within("the initial refresh", ctx),
+      );
+      const initial = ref.modelsRefreshedAt.value;
+      await ref.setUrl!({ url: slow.url }, ctx);
+      const started = await Promise.race([
+        slowStarted.promise.then(() => true),
+        new Promise<false>((resolve) => setTimeout(() => resolve(false), 2000)),
+      ]);
+      assert.equal(started, true, "the slow router received the request");
+
+      await ref.setUrl!({ url: fake!.url }, ctx);
+      await until(
+        ref.modelsRefreshedAt,
+        (current) =>
+          current.kind === "refreshed" &&
+          (initial.kind !== "refreshed" || current.at > initial.at),
+        within("the newer router refresh", ctx),
+      );
+      const newer = ref.modelsRefreshedAt.value;
+      releaseSlow.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.deepEqual(ref.modelsRefreshedAt.value, newer);
+      assert.equal(ref.url!.value, fake?.url);
+      const models = await ref.models.watch(ctx);
+      assert.deepEqual(
+        models.value.rows.map(({ model }) => model),
+        ["test-model"],
+      );
+      await models.stop();
+    });
+  } finally {
+    releaseSlow.resolve();
+    await slow.close();
+  }
+});
+
+it("accepts an optional refresh interval when creating a provider", async () => {
+  assert.ok(k && fake);
+  const ann = await k.person("Ann");
+  const provider = await k.thingIn(k.pi, "llama.cpp custom", {
+    refreshSeconds: 60,
+  });
+  await k.role(k.pi, provider, { kind: "person", person: ann.person }, "admin");
+  await k.holding(ann, k.pi, provider, async (ref, ctx) => {
+    await until(
+      ref.modelsRefreshedAt,
+      ({ kind }) => kind === "refreshed",
+      within("the first refresh", ctx),
+    );
+    assert.equal(ref.refreshSeconds!.value, 60);
+    assert.equal(ref.url!.value, fake?.url);
+  });
+});
+
+it("changes the refresh interval, applies it and preserves both settings across reload", async () => {
+  assert.ok(k && fake);
+  const ann = await k.person("Ann");
+  const provider = await k.thingIn(k.pi, "llama.cpp");
+  await k.role(k.pi, provider, { kind: "person", person: ann.person }, "admin");
+  await k.holding(ann, k.pi, provider, async (ref, ctx) => {
+    await until(
+      ref.modelsRefreshedAt,
+      ({ kind }) => kind === "refreshed",
+      within("the first refresh", ctx),
+    );
+    assert.equal(ref.refreshSeconds!.value, DEFAULT_REFRESH_SECONDS);
+    await assert.rejects(ref.setRefreshSeconds!({ refreshSeconds: 0 }, ctx));
+    await assert.rejects(
+      ref.setRefreshSeconds!({ refreshSeconds: 86_401 }, ctx),
+    );
+
+    const before = ref.modelsRefreshedAt.value;
+    assert.equal(await ref.setRefreshSeconds!({ refreshSeconds: 1 }, ctx), 1);
+    assert.equal(ref.refreshSeconds!.value, 1);
+    assert.equal(ref.url!.value, fake?.url);
+    await until(
+      ref.modelsRefreshedAt,
+      (current) =>
+        current.kind === "refreshed" &&
+        (before.kind !== "refreshed" || current.at > before.at),
+      within("the one-second refresh", ctx),
+    );
+
+    const beforeUrl = ref.modelsRefreshedAt.value;
+    await ref.setUrl!({ url: `${fake?.url}/v1` }, ctx);
+    assert.equal(ref.refreshSeconds!.value, 1);
+    await until(
+      ref.modelsRefreshedAt,
+      (current) =>
+        current.kind === "refreshed" &&
+        (beforeUrl.kind !== "refreshed" || current.at > beforeUrl.at),
+      within("the URL change refresh", ctx),
+    );
+  });
+
+  await k.reload();
+  await k.holding(ann, k.pi, provider, async (ref) => {
+    assert.equal(ref.refreshSeconds!.value, 1);
+    assert.equal(ref.url!.value, fake?.url);
+  });
 });
 
 it("gives a session worker the local router auth", async () => {

@@ -5,7 +5,9 @@ import {
   type Context,
   epochOf,
   evolve,
+  evolveTable,
   type FacetHost,
+  int,
   invalid,
   json,
   method,
@@ -41,18 +43,30 @@ import {
   readRouterCatalog,
   serverUrlFromEnv,
 } from "./catalog.ts";
-import { LLAMA_PROVIDER, LlamaCppModels, RouterUrl } from "./contract.ts";
+import {
+  DEFAULT_REFRESH_SECONDS,
+  LLAMA_PROVIDER,
+  LlamaCppModels,
+  RefreshSeconds,
+  RouterUrl,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { llamaCppPlugin } from "./plugin.ts";
 
-export const CATALOG_REFRESH_MS = 5 * 60 * 1000;
+export const CATALOG_REFRESH_MS = DEFAULT_REFRESH_SECONDS * 1000;
 export const CATALOG_RETRY_MS = 30 * 1000;
 
-const Urls = llamaCppPlugin.table("urls", {
+/** Version 1 of the stored router settings, before the refresh interval was editable. */
+export const UrlsV1 = llamaCppPlugin.table("urls", {
   version: 1,
   columns: { id: str(), url: json(RouterUrl, { version: 1 }) },
   key: ["id"],
 });
+
+/** Version 2: the stored URL plus its shared refresh interval, defaulting existing rows to five minutes. */
+export const Urls = evolveTable(UrlsV1, (t) =>
+  t.add("refreshSeconds", int({ default: DEFAULT_REFRESH_SECONDS })),
+);
 const URL_ID = "local";
 
 /** Version 1 of the offered catalog, before URL editing. */
@@ -69,11 +83,22 @@ const LlamaModelsOfferedV1 = llamaCppPlugin.local("models-offered", {
 });
 
 /** Version 2: the offered catalog plus its editable URL and removal cleanup. */
-export const LlamaModelsOffered = evolve(LlamaModelsOfferedV1, (e) =>
+export const LlamaModelsOfferedV2 = evolve(LlamaModelsOfferedV1, (e) =>
   e
     .addState("url", RouterUrl)
     .addMethod("setUrl", obj({ url: RouterUrl }), RouterUrl)
     .addMethod("remove", obj({}), nul()),
+);
+
+/** Version 3: the offered catalog plus its shared refresh interval. */
+export const LlamaModelsOffered = evolve(LlamaModelsOfferedV2, (e) =>
+  e
+    .addState("refreshSeconds", RefreshSeconds)
+    .addMethod(
+      "setRefreshSeconds",
+      obj({ refreshSeconds: RefreshSeconds }),
+      RefreshSeconds,
+    ),
 );
 
 const PromptCacheValue = llamaCppPlugin.thingValue(
@@ -103,24 +128,44 @@ export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
   host.serve(LlamaModelsOffered, (_params, self) => {
     const urls = self.table(Urls);
     const storedUrl = self.writable("");
+    const storedRefreshSeconds = self.writable(DEFAULT_REFRESH_SECONDS);
     const listing = self.writable<Listing>(INITIAL);
-    const catalog = new LlamaCatalog(listing);
-    const readUrl = (ctx: Context) =>
-      self.tx(
-        async (tx) => (await tx.get(urls, { id: URL_ID }))?.url ?? "",
-        ctx,
-      );
+    const catalog = new LlamaCatalog(listing, storedRefreshSeconds);
+    const readSettings = (ctx: Context) =>
+      self.tx(async (tx) => {
+        const row = await tx.get(urls, { id: URL_ID });
+        return {
+          url: row?.url ?? "",
+          refreshSeconds: row?.refreshSeconds ?? DEFAULT_REFRESH_SECONDS,
+        };
+      }, ctx);
     const writeUrl = (url: string, ctx: Context) =>
       self.tx(async (tx) => {
-        tx.put(urls, { id: URL_ID, url });
+        const current = await tx.get(urls, { id: URL_ID });
+        if (current === undefined)
+          tx.put(urls, {
+            id: URL_ID,
+            url,
+            refreshSeconds: DEFAULT_REFRESH_SECONDS,
+          });
+        else tx.update(urls, { id: URL_ID }, { url });
+        return null;
+      }, ctx);
+    const writeRefreshSeconds = (refreshSeconds: number, ctx: Context) =>
+      self.tx(async (tx) => {
+        const current = await tx.get(urls, { id: URL_ID });
+        if (current === undefined)
+          tx.put(urls, { id: URL_ID, url: "", refreshSeconds });
+        else tx.update(urls, { id: URL_ID }, { refreshSeconds });
         return null;
       }, ctx);
     self.open(
       async (ctx) => {
         if (ctx.abortSignal !== undefined) catalog.endsWith(ctx.abortSignal);
-        const stored = await readUrl(ctx);
-        storedUrl.set(stored);
-        catalog.follow(effectiveUrl(stored));
+        const stored = await readSettings(ctx);
+        storedUrl.set(stored.url);
+        storedRefreshSeconds.set(stored.refreshSeconds);
+        catalog.follow(effectiveUrl(stored.url));
       },
       () => {},
     );
@@ -133,6 +178,10 @@ export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
       catalog: self.derive([listing], ([state]) => state.catalog),
       refreshedAt: self.derive([listing], ([state]) => state.refreshedAt),
       url: self.derive([storedUrl], ([stored]) => effectiveUrl(stored)),
+      refreshSeconds: self.derive(
+        [storedRefreshSeconds],
+        ([refreshSeconds]) => refreshSeconds,
+      ),
       definition: async ({ model }) => {
         const found = listing.value.models.find(({ id }) => id === model);
         return found === undefined ? null : modelDefinition(found);
@@ -148,6 +197,11 @@ export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
         storedUrl.set(stored);
         catalog.follow(effective);
         return effective;
+      },
+      setRefreshSeconds: async ({ refreshSeconds }, ctx) => {
+        await writeRefreshSeconds(refreshSeconds, ctx);
+        catalog.refreshInterval(refreshSeconds);
+        return refreshSeconds;
       },
       remove: async (_args, ctx) => {
         await self.tx(async (tx) => {
@@ -178,6 +232,9 @@ export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
         models: self.list("models", offered.rows).value,
         url: () => offered.url,
         setUrl: ({ url }, ctx) => offered.setUrl({ url }, ctx),
+        refreshSeconds: () => offered.refreshSeconds,
+        setRefreshSeconds: ({ refreshSeconds }, ctx) =>
+          offered.setRefreshSeconds({ refreshSeconds }, ctx),
         authorize: async () => ({
           auth: { apiKey: "local", baseUrl: inferenceUrl(offered.url.value) },
           source: "local",
@@ -198,6 +255,11 @@ export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
     making: async ({ input }, ctx) => {
       const offered = await ctx.get(LlamaModelsOffered, {});
       await offered.setUrl({ url: input.url ?? "" }, ctx);
+      if (input.refreshSeconds !== undefined)
+        await offered.setRefreshSeconds(
+          { refreshSeconds: input.refreshSeconds },
+          ctx,
+        );
     },
     deleted: async (_thing, ctx) => {
       const offered = await ctx.get(LlamaModelsOffered, {});
@@ -214,18 +276,21 @@ function effectiveUrl(stored: string): string {
   return stored === "" ? serverUrlFromEnv() : stored;
 }
 
-/** One refresh at a time, with a five-minute normal interval and a 30-second retry after failure. */
+/** One refresh at a time, with a configurable normal interval and a 30-second retry after failure. */
 class LlamaCatalog {
   readonly #listing: Writable<Listing>;
+  readonly #refreshSeconds: Writable<number>;
   readonly #schedule = new CheckSchedule();
   readonly #line = new Queue();
   #runs = new AbortController();
   #ended: AbortSignal | undefined;
   #serverUrl = "";
   #followed = false;
+  #lastRefreshFailed = false;
 
-  constructor(listing: Writable<Listing>) {
+  constructor(listing: Writable<Listing>, refreshSeconds: Writable<number>) {
     this.#listing = listing;
+    this.#refreshSeconds = refreshSeconds;
     this.#schedule.dueAt(Number.POSITIVE_INFINITY);
   }
 
@@ -246,7 +311,18 @@ class LlamaCatalog {
     this.#runs = new AbortController();
     if (this.#ended?.aborted === true) this.#runs.abort();
     this.#listing.set(INITIAL);
+    this.#lastRefreshFailed = false;
     this.#schedule.dueAt(0);
+  }
+
+  /** Applies a new normal interval after a success, without displacing an initial fetch or failure retry. */
+  refreshInterval(refreshSeconds: number): void {
+    this.#refreshSeconds.set(refreshSeconds);
+    if (
+      this.#listing.value.refreshedAt.kind === "refreshed" &&
+      !this.#lastRefreshFailed
+    )
+      this.#schedule.dueIn(refreshSeconds * 1000);
   }
 
   /** Runs scheduled refreshes until the object's live context ends. */
@@ -286,9 +362,11 @@ class LlamaCatalog {
         catalog: { kind: "listed" },
         refreshedAt: { kind: "refreshed", at: epochOf(Date.now()) },
       });
-      this.#schedule.dueIn(CATALOG_REFRESH_MS);
+      this.#lastRefreshFailed = false;
+      this.#schedule.dueIn(this.#refreshSeconds.value * 1000);
     } catch (error) {
       if (runs.signal.aborted) return;
+      this.#lastRefreshFailed = true;
       this.#schedule.dueIn(CATALOG_RETRY_MS);
       if (signal.aborted && context.abortSignal?.aborted === true) return;
       if (this.#listing.value.refreshedAt.kind === "never") {
