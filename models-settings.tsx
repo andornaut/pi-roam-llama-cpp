@@ -173,7 +173,7 @@ export function LlamaUrlField({
   );
 }
 
-/** An editor's refresh-interval field. Blank restores the five-minute default. */
+/** An editor's refresh-interval field. Blank restores the one-hour default. */
 export function RefreshIntervalField({
   configure,
   refreshSeconds,

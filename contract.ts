@@ -12,7 +12,7 @@ export const LLAMA_PROVIDER = "llama.cpp" as ProviderTypeId;
 export const RouterUrl = str({ max: 2048 });
 
 /** The normal catalog refresh interval, in seconds, and its editable bounds. */
-export const DEFAULT_REFRESH_SECONDS = 5 * 60;
+export const DEFAULT_REFRESH_SECONDS = 60 * 60;
 export const MIN_REFRESH_SECONDS = 1;
 export const MAX_REFRESH_SECONDS = 24 * 60 * 60;
 export const RefreshSeconds = int({

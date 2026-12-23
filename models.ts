@@ -64,9 +64,20 @@ export const UrlsV1 = llamaCppPlugin.table("urls", {
   key: ["id"],
 });
 
-/** Version 2: the stored URL plus its shared refresh interval, defaulting existing rows to five minutes. */
-export const Urls = evolveTable(UrlsV1, (t) =>
-  t.add("refreshSeconds", int({ default: DEFAULT_REFRESH_SECONDS })),
+const V2_DEFAULT_REFRESH_SECONDS = 5 * 60;
+
+/** Version 2: the stored URL plus its shared refresh interval, with its original default preserved. */
+export const UrlsV2 = evolveTable(UrlsV1, (t) =>
+  t.add("refreshSeconds", int({ default: V2_DEFAULT_REFRESH_SECONDS })),
+);
+
+/** Version 3: defaults new rows to one hour and copies every existing interval unchanged. */
+export const Urls = evolveTable(UrlsV2, (t) =>
+  t
+    .rename("refreshSeconds", "refreshSecondsV2")
+    .add("refreshSeconds", int({ default: DEFAULT_REFRESH_SECONDS }))
+    .rows((row) => ({ refreshSeconds: row.refreshSecondsV2 }))
+    .drop("refreshSecondsV2"),
 );
 const URL_ID = "local";
 

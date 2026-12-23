@@ -7,7 +7,7 @@ Live [llama.cpp router](https://llama.app/) models for Pi Roam. The plugin reads
 
 ## Features
 
-- Live model discovery with a shared, editable refresh interval (five minutes by default) and a manual **Refresh models** action
+- Live model discovery with a shared, editable refresh interval (one hour by default) and a manual **Refresh models** action
 - Loaded and sleeping models always selectable; unloaded models selectable when router autoload is enabled
 - Context-window, image-input, source-label and ranking metadata from the router
 - Thinking levels from loaded and sleeping models' chat templates, retained for unloaded models while the plugin keeps its last catalog
@@ -45,7 +45,7 @@ Installation asks for confirmation; noninteractive use requires `--yes`. Apply e
 
 Open the **llama.cpp** provider's Settings, edit **URL**, and choose **Save URL**. HTTP and HTTPS addresses are accepted, with or without a trailing `/v1`. Embedded credentials are rejected. Saving stores the address in Pi Roam, clears the old router's catalog, and fetches the new router immediately—no environment edit or restart is needed.
 
-Provider Settings also has **Refresh interval (seconds)**. It is shared with everyone and all agent workers, not a personal preference. Enter a whole number from 1 to 86400, or leave it blank and save to restore 300 seconds (5 minutes). The new interval applies to normal refreshes after a successful fetch; the initial fetch remains immediate, failures still retry after 30 seconds, and requests still time out after 15 seconds. Global **Preferences → llama.cpp** links to these same shared provider Settings.
+Provider Settings also has **Refresh interval (seconds)**. It is shared with everyone and all agent workers, not a personal preference. Enter a whole number from 1 to 86400, or leave it blank and save to restore 3600 seconds (1 hour). The new interval applies to normal refreshes after a successful fetch; the initial fetch remains immediate, failures still retry after 30 seconds, and requests still time out after 15 seconds. Global **Preferences → llama.cpp** links to these same shared provider Settings.
 
 Leave the URL field blank and save to restore the fallback address. The fallback comes from `PI_ROAM_LLAMA_CPP_URL` in the Pi Roam server's environment, or `http://127.0.0.1:9931` when that variable is unset. The variable is optional and is useful only for preconfiguring the default; it is not needed for normal use. A loopback fallback refers to the Pi Roam server machine, not the browser machine.
 
@@ -67,7 +67,7 @@ With this configuration:
 
 - **Provider:** one `llama.cpp` provider backed by the example router.
 - **Catalog:** chat models advertised by the router are selectable, including unloaded models while autoload is enabled. The last good catalog remains available after a refresh failure.
-- **Refresh:** automatic at the shared interval (five minutes by default) and on demand; failed refreshes retry after 30 seconds, and requests time out after 15 seconds.
+- **Refresh:** automatic at the shared interval (one hour by default) and on demand; failed refreshes retry after 30 seconds, and requests time out after 15 seconds.
 - **Compatibility:** advertised image input is supported; decision/classifier models, image generation, authenticated routers, and load/unload/download controls are not.
 - **Changes and restarts:** saving a URL clears the old catalog and fetches the new router immediately. The saved URL and refresh interval survive provider reloads; a Pi Roam restart starts with an empty in-memory catalog until the first successful fetch.
 

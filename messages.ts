@@ -16,10 +16,10 @@ export const messages = llamaCppPlugin.messages({
     refreshSeconds: "Refresh interval (seconds)",
     refreshSecondsSave: "Save interval",
     refreshSecondsHint:
-      "Seconds between catalog refreshes. Leave blank to restore 300 seconds (5 minutes). " +
+      "Seconds between catalog refreshes. Leave blank to restore 3600 seconds (1 hour). " +
       "Failures still retry after 30 seconds.",
     refreshSecondsInvalid:
-      "Enter a whole number from 1 to 86400, or leave blank for 300 seconds.",
+      "Enter a whole number from 1 to 86400, or leave blank for 3600 seconds.",
     preferencesHint:
       "The router URL and refresh interval are shared with everyone and all agent workers. " +
       "Edit them in the provider's Settings.",

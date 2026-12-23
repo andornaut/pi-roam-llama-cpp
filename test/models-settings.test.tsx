@@ -100,16 +100,16 @@ it("edits the refresh interval and restores the default with a blank value", asy
   await page.user.click(
     page.screen.getByRole("button", { name: "Save interval" }),
   );
-  await waitFor(() => assert.equal(saved, 300));
+  await waitFor(() => assert.equal(saved, 3600));
   assert.deepEqual(page.errors, []);
 });
 
 it("shows the refresh interval read-only without an editor", async () => {
   page.render(
-    <RefreshIntervalField refreshSeconds={300} configure={undefined} />,
+    <RefreshIntervalField refreshSeconds={3600} configure={undefined} />,
   );
   await page.screen.findByText("Refresh interval (seconds)");
-  assert.equal(page.screen.getByText("300") !== null, true);
+  assert.equal(page.screen.getByText("3600") !== null, true);
   assert.equal(
     page.screen.queryByLabelText("Refresh interval (seconds)"),
     null,
@@ -124,7 +124,7 @@ it("shows the refresh interval read-only without an editor", async () => {
 it("rejects invalid refresh intervals without saving them", async () => {
   let saves = 0;
   const props = {
-    refreshSeconds: 300,
+    refreshSeconds: 3600,
     configure: {
       setRefreshSeconds: async ({
         refreshSeconds,
@@ -147,7 +147,7 @@ it("rejects invalid refresh intervals without saving them", async () => {
     assert.equal((save as HTMLButtonElement).disabled, true);
     // eslint-disable-next-line no-await-in-loop -- Read the error after this input is processed.
     await page.screen.findByText(
-      "Enter a whole number from 1 to 86400, or leave blank for 300 seconds.",
+      "Enter a whole number from 1 to 86400, or leave blank for 3600 seconds.",
     );
   }
   assert.equal(saves, 0);
