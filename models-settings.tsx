@@ -48,11 +48,12 @@ export function LlamaModelsStatus({
 /** Router URL, models, last refresh with a Manage action, and any catalog error. */
 export function LlamaModelsSettings({
   held,
+  kept,
   readOnly,
 }: ThingSettingsProps<typeof LlamaCppModels, typeof SETTINGS_READ>) {
   const { info, models, modelsRefreshedAt: refreshed, url } = held.data;
-  const manage = readOnly ? undefined : held.can.manage;
-  const configure = readOnly ? undefined : held.can.configure;
+  const manage = readOnly || kept !== null ? undefined : held.can.manage;
+  const configure = readOnly || kept !== null ? undefined : held.can.configure;
   const refresh = manage?.refreshModels;
   const refreshing = useAction(manage);
   return (
