@@ -7,15 +7,15 @@ Pi Roam plugin that offers the live models of a llama.cpp router. It reads the [
 
 ## Features
 
-- Live model discovery that follows the router's own events, and a manual **Refresh models** action
+- Live model discovery that follows the router's own events, a manual **Refresh models** action, and a Settings note when automatic updates are unavailable
 - Loaded and sleeping models always selectable; unloaded models selectable when router autoload is enabled
 - Context-window, image-input, source-label and ranking metadata from the router
 - Thinking levels from loaded and sleeping models' chat templates, retained for unloaded models while the plugin keeps its last catalog
 - Decision-only models excluded from chat
 - Catalog refreshed when Pi Roam starts, and when the router reports a change
-- The last good catalog retained when a later refresh fails; failed refreshes retry after 30 seconds
+- The last good catalog retained with a non-blocking stale-catalog warning when a later refresh fails; failed refreshes retry after 30 seconds
 - An editable **URL** in provider Settings; saving immediately fetches the new router without a restart
-- Provider Settings with models, refresh status and errors
+- Provider Settings with models, refresh status, errors and notices
 - No catalog file, symlink, credential file or background system service
 
 ## Requirements
@@ -50,33 +50,26 @@ The catalog is fetched:
 - when Pi Roam starts, or the plugin is installed or reloaded, also with no page open;
 - when a new **URL** is saved, or someone chooses **Refresh models**;
 - when the router's event stream (`GET /models/sse`) reports that its model list was reloaded, a model was removed, a download finished, or a model was loaded or unloaded;
-- when that stream opens again after it ended, because the router may have restarted. The plugin reconnects after 5 seconds;
+- when that stream opens again after it ended, because the router may have restarted. Ordinary ended streams reconnect after 5 seconds. HTTP 408 and 429 responses reconnect as transient responses, with a valid 429 `Retry-After` honored and the 5-second delay as fallback. Other sub-500 responses remain unsupported;
 - 30 seconds after a failed fetch, until one succeeds. A fetch times out after 15 seconds.
 
-A router without the event stream is fetched at the start and on demand only: choose **Refresh models** after changing its models.
+A router without the event stream gets no event-driven refreshes. Settings explains that automatic updates are unavailable and **Refresh models** is required after changing its models.
 
 ### Fallback address
 
-Clear the URL field and leave it to restore the fallback address. The fallback comes from `PI_ROAM_LLAMA_CPP_URL` in the Pi Roam server's environment, or `http://127.0.0.1:9931` when that variable is unset. The variable is optional and is useful only for preconfiguring the default; it is not needed for normal use. A loopback fallback refers to the Pi Roam server machine, not the browser machine.
+Clear the URL field and leave it to restore `http://127.0.0.1:9931`. A loopback fallback refers to the Pi Roam server machine, not the browser machine.
 
 ### Example configuration
 
-For example, both can use `http://llamacpp.example.com:8080`; the loopback default can be represented by `http://loopback.example.com:9931`. These are documentation placeholders, not live endpoints. These examples assume a router with autoload enabled. Authenticated routers, decision/classifier models, image generation, and plugin-managed load, unload and download controls are not enabled.
+A saved **URL** takes precedence over the fallback. A blank value uses the built-in loopback default. For example, a saved URL can use `http://llamacpp.example.com:8080`; the loopback default can be represented by `http://loopback.example.com:9931`. These are documentation placeholders, not live endpoints. Router autoload is enabled. Authenticated routers, decision/classifier models, image generation, and plugin-managed load, unload and download controls are not enabled.
 
-The native fallback can be configured with this systemd drop-in; a saved **URL** can contain the same placeholder router address:
-
-```ini
-; /path/to/pi/.config/systemd/user/pi-roam.service.d/llama-cpp-endpoint.conf
-[Service]
-Environment=PI_ROAM_LLAMA_CPP_URL=http://llamacpp.example.com:8080
-```
-
-Settings storage allows router changes without editing the service or restarting Pi Roam. The environment variable only preconfigures the fallback. Embedded credentials are rejected, and authenticated-router support is not enabled. Use HTTPS or a trusted private network for non-loopback HTTP.
+Settings storage allows router changes without editing the service or restarting Pi Roam. Embedded credentials are rejected, and authenticated-router support is not enabled. Use HTTPS or a trusted private network for non-loopback HTTP.
 
 With this configuration:
 
 - **Provider:** one `llama.cpp` provider backed by the example router.
-- **Catalog:** chat models advertised by the router are selectable, including unloaded models while autoload is enabled. The last good catalog remains available after a refresh failure.
+- **Catalog:** chat models advertised by the router are selectable, including unloaded models while autoload is enabled. The last good catalog remains available with a stale-catalog warning after a refresh failure.
+- **Refresh:** at the start, on router events and on demand; failed refreshes retry after 30 seconds, and requests time out after 15 seconds. Settings explains when event-driven refreshes are unavailable.
 - **Compatibility:** advertised image input is supported; decision/classifier models, image generation, authenticated routers, and load/unload/download controls are not.
 - **Changes and restarts:** saving a URL clears the old catalog and fetches the new router immediately. The saved URL survives provider reloads; a Pi Roam restart starts with an empty in-memory catalog until the first successful fetch.
 
@@ -91,7 +84,7 @@ The router loads an unloaded model on demand when autoload is enabled. This plug
 
 ## Privacy and safety
 
-People with Edit access can change the endpoint in Settings. Prompts, tool definitions and attachments are sent to that router when a chosen model answers. Use loopback or a trusted private network: plain HTTP is not encrypted. The URL field rejects embedded credentials.
+People with Edit access can change the endpoint in Settings, except on a config-kept provider, which is read-only. Prompts, tool definitions and attachments are sent to that router when a chosen model answers. Use loopback or a trusted private network: plain HTTP is not encrypted. The URL field rejects embedded credentials.
 
 The catalog contains model IDs and metadata only. The plugin does not intentionally write prompts, responses or router credentials to Pi Roam's stores or logs.
 

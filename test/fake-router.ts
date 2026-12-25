@@ -1,4 +1,3 @@
-// An independent loopback llama.cpp router for catalog and provider tests.
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 

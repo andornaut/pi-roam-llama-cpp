@@ -1,10 +1,10 @@
-// The llama.cpp provider's status and Settings face: router URL, models and catalog refresh.
 import { Field, Input, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/pi-roam/v1";
 import {
   ErrorLine,
   type Owned,
   RowList,
+  RowNote,
   type ThingSettingsProps,
   useAction,
   useMessages,
@@ -25,6 +25,7 @@ export const SETTINGS_READ = [
   "models",
   "modelsRefreshedAt",
   "url",
+  "routerStatus",
 ] as const;
 
 type UrlConfigure = Owned & {
@@ -34,7 +35,6 @@ type UrlConfigure = Owned & {
   ) => Promise<string>;
 };
 
-/** The provider's status line. */
 export function LlamaModelsStatus({
   held,
 }: ThingSettingsProps<typeof LlamaCppModels, typeof STATUS_READ>) {
@@ -43,17 +43,27 @@ export function LlamaModelsStatus({
   return <Text data-llama-cpp-status={status}>{t("modelsStatus")}</Text>;
 }
 
-/** Router URL, models, last refresh with a Manage action, and any catalog error. */
 export function LlamaModelsSettings({
   held,
   kept,
   readOnly,
 }: ThingSettingsProps<typeof LlamaCppModels, typeof SETTINGS_READ>) {
-  const { info, models, modelsRefreshedAt: refreshed, url } = held.data;
+  const {
+    info,
+    models,
+    modelsRefreshedAt: refreshed,
+    routerStatus,
+    url,
+  } = held.data;
+  const { t } = useMessages(messages);
   const manage = readOnly || kept !== null ? undefined : held.can.manage;
   const configure = readOnly || kept !== null ? undefined : held.can.configure;
   const refresh = manage?.refreshModels;
   const refreshing = useAction(manage);
+  const catalogError =
+    info.catalog.kind === "failed" ? info.catalog.details : undefined;
+  const error =
+    refreshing.error ?? (routerStatus.catalogStale ? undefined : catalogError);
   return (
     <Stack align="stretch" gap="small">
       {typeof url === "string" ? (
@@ -73,9 +83,12 @@ export function LlamaModelsSettings({
           refreshedAt={refreshed}
         />
       </RowList>
-      <ErrorLine text={refreshing.error} />
-      {info.catalog.kind === "failed" ? (
-        <ErrorLine text={info.catalog.details} />
+      <ErrorLine text={error} />
+      {routerStatus.catalogStale ? (
+        <RowNote>{t("catalogStale")}</RowNote>
+      ) : null}
+      {routerStatus.events === "unsupported" ? (
+        <RowNote>{t("eventsUnsupported")}</RowNote>
       ) : null}
     </Stack>
   );

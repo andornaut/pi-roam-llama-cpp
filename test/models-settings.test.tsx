@@ -1,5 +1,3 @@
-// The provider's status and Settings part on page stand-ins: public ThingPart registration, URL validation and writes,
-// configure/manage ticks, and viewer, embedding and kept-file read-only behavior.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 
@@ -27,7 +25,12 @@ import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
 import type { ComponentProps, ReactNode } from "react";
 
-import { LLAMA_PROVIDER, LlamaCppModels } from "../contract.ts";
+import {
+  LLAMA_PROVIDER,
+  LlamaCppModels,
+  type RouterStatus,
+} from "../contract.ts";
+import { messages } from "../messages.ts";
 import { LlamaModelsStatus, LlamaUrlField } from "../models-settings.tsx";
 import { llamaCppPlugin } from "../plugin.ts";
 import web from "../web.tsx";
@@ -58,13 +61,23 @@ async function openBase(): Promise<PageStandIns> {
   return on;
 }
 
-/** Open the registered Settings part with the signed-in person's ticks on the provider. */
 async function openSettings(
   node: ReactNode = embedded,
   ticks: readonly string[] = ["configure", "manage"],
   kept: KeptFrom | null = null,
+  options: {
+    readonly catalog?: ModelProviderInfo["catalog"];
+    readonly refreshModels?: () => Promise<null>;
+    readonly routerStatus?: RouterStatus;
+  } = {},
 ): Promise<PageStandIns> {
   const url = standInValue<string>(initialUrl);
+  const routerStatus = standInValue<RouterStatus>(
+    options.routerStatus ?? {
+      catalogStale: false,
+      events: "unknown",
+    },
+  );
   const on = await pageStandIns(
     {
       tree: {
@@ -95,7 +108,7 @@ async function openSettings(
             providerName: "llama.cpp",
             method: "api_key",
             status: "signedIn",
-            catalog: { kind: "listed" },
+            catalog: options.catalog ?? { kind: "listed" },
           }).watch(self),
           models: standInValue<ListOf<ModelInfo>>({
             rows: [],
@@ -104,6 +117,7 @@ async function openSettings(
           modelsRefreshedAt: standInValue<ModelsRefreshedAt>({
             kind: "never",
           }).watch(self),
+          routerStatus: () => routerStatus.watch(self),
           promptCache: standInValue<PromptCache>({
             retention: "short",
             warm: true,
@@ -111,7 +125,7 @@ async function openSettings(
           url: () => url.watch(self),
           authorize: async () => ({ auth: {} }),
           signInAgain: async () => null,
-          refreshModels: async () => null,
+          refreshModels: options.refreshModels ?? (async () => null),
           setPromptCache: async (change) => ({
             retention: change.retention ?? "short",
             warm: change.warm ?? true,
@@ -168,13 +182,13 @@ it("registers provider Settings without a global Preferences section", () => {
   );
 });
 
-it("shows the local router sign-in status", async () => {
+it("shows the router status without implying sign-in or loopback", async () => {
   const on = await openBase();
   const props = {
     held: { data: { info: { status: "signedIn" } } },
   } as unknown as ComponentProps<typeof LlamaModelsStatus>;
   on.render(<LlamaModelsStatus {...props} />);
-  await on.screen.findByText("Signed in · local llama.cpp server");
+  await on.screen.findByText("llama.cpp router · no sign-in required");
   assert.equal(
     document
       .querySelector("[data-llama-cpp-status]")
@@ -182,6 +196,59 @@ it("shows the local router sign-in status", async () => {
     "signedIn",
   );
   assert.deepEqual(on.errors, []);
+});
+
+it("shows one current catalog error", async () => {
+  const on = await openSettings(embedded, ["configure", "manage"], null, {
+    catalog: {
+      kind: "failed",
+      message: messages.message("catalogFailed"),
+      details: "initial catalog unavailable",
+    },
+    refreshModels: async () => {
+      throw new Error("manual refresh unavailable");
+    },
+  });
+  await on.screen.findByText("initial catalog unavailable");
+  await on.user.click(
+    on.screen.getByRole("button", { name: "Refresh models" }),
+  );
+  await on.screen.findByText("manual refresh unavailable");
+  assert.equal(on.screen.queryByText("initial catalog unavailable"), null);
+  assert.equal(on.screen.getAllByText("manual refresh unavailable").length, 1);
+});
+
+it("shows a manual refresh error alongside the stale catalog warning", async () => {
+  const refusal = Promise.withResolvers<null>();
+  const on = await openSettings(embedded, ["configure", "manage"], null, {
+    routerStatus: { catalogStale: true, events: "supported" },
+    refreshModels: () => refusal.promise,
+  });
+  const warning =
+    "The catalog couldn't be refreshed. Showing the last good models, which remain selectable.";
+  await on.screen.findByText(warning);
+  const refresh = on.screen.getByRole("button", {
+    name: "Refresh models",
+  }) as HTMLButtonElement;
+  await on.user.click(refresh);
+  await waitFor(() => assert.equal(calls(on, "refreshModels").length, 1));
+  refusal.reject(new Error("manual refresh unavailable"));
+  await waitFor(() => assert.equal(refresh.disabled, false));
+  await on.screen.findByText("manual refresh unavailable");
+  assert.equal(on.screen.getByText(warning) !== null, true);
+});
+
+it("explains that Refresh models is required when router events are unsupported", async () => {
+  const on = await openSettings(embedded, ["configure", "manage"], null, {
+    routerStatus: { catalogStale: false, events: "unsupported" },
+  });
+  await on.screen.findByText(
+    "Automatic updates are unavailable for this router. Choose Refresh models after changing its models.",
+  );
+  assert.equal(
+    on.screen.getByRole("button", { name: "Refresh models" }) !== null,
+    true,
+  );
 });
 
 type SetUrl = (args: { readonly url: string }) => Promise<string>;
@@ -274,6 +341,14 @@ it("renders the registered Settings part, saves a valid URL on blur and refreshe
   const input = (await on.screen.findByLabelText("URL")) as HTMLInputElement;
   assert.equal(input.value, initialUrl);
   assert.equal(on.screen.queryByRole("button", { name: /save/i }), null);
+  await on.screen.findByText(
+    "Router address, with or without /v1. Saved when you leave the field. Clear it to use http://127.0.0.1:9931.",
+  );
+  assert.equal(
+    on.screen.queryByText(/Automatic updates are unavailable/u),
+    null,
+  );
+  assert.equal(on.screen.queryByText(/Showing the last good models/u), null);
 
   await on.user.clear(input);
   await on.user.type(input, "http://user:secret@example.com");

@@ -1,22 +1,26 @@
-// The router's event stream: which events count, and that each one and a router restart refresh the live catalog.
 import assert from "node:assert/strict";
 import type { ServerResponse } from "node:http";
 import { it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { kindServer } from "@earendil-works/pi-roam/v1/testing";
+import {
+  BACKGROUND_CONTEXT as context,
+  until,
+} from "@earendil-works/pi-roam/v1";
+import { kindServer, within } from "@earendil-works/pi-roam/v1/testing";
 
 import { LlamaCppModels } from "../contract.ts";
 import { llamaCppPlugin } from "../plugin.ts";
 import {
   changesCatalog,
   followRouterEvents,
+  retryAfterMs,
   sseReader,
 } from "../router-events.ts";
 import llamaServer from "../server.ts";
 import { json, startFakeRouter } from "./fake-router.ts";
+import { seededAdmin, waitForModels } from "./provider-helpers.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -95,8 +99,118 @@ it("tells a router without the stream from one that fails", async () => {
   assert.equal(await followRouterEvents(router.url, handler, signal), "ended");
 });
 
+it("parses Retry-After seconds and HTTP-dates with invalid fallback", () => {
+  const now = Date.parse("Thu, 01 Jan 1970 00:00:30 GMT");
+  assert.equal(retryAfterMs("2", now), 2000);
+  assert.equal(retryAfterMs([" 3 "], now), 3000);
+  assert.equal(retryAfterMs("Thu, 01 Jan 1970 00:01:00 GMT", now), 30_000);
+  assert.equal(retryAfterMs("1970-01-01T00:01:00Z", now), undefined);
+  assert.equal(retryAfterMs("Wed, 31 Dec 1969 23:59:59 GMT", now), 0);
+  assert.equal(retryAfterMs("1.5", now), undefined);
+  assert.equal(retryAfterMs("-1", now), undefined);
+  assert.equal(retryAfterMs("9007199254741", now), undefined);
+  assert.equal(retryAfterMs("not-a-date", now), undefined);
+  assert.equal(retryAfterMs("not-a-date GMT", now), undefined);
+  assert.equal(retryAfterMs(undefined, now), undefined);
+});
+
+it("retries transient stream responses and keeps 404 unsupported", async () => {
+  let status = 408;
+  let header: string | undefined;
+  const router = await startFakeRouter((_request, response) => {
+    response.writeHead(status, {
+      "Content-Type": "application/json",
+      ...(header === undefined ? {} : { "Retry-After": header }),
+    });
+    response.end("{}");
+  });
+  const handler = {
+    opened: () => assert.fail("opened"),
+    changed: () => assert.fail("changed"),
+  };
+  const delays: (number | undefined)[] = [];
+  const { signal } = new AbortController();
+  const ask = () =>
+    followRouterEvents(router.url, handler, signal, (milliseconds) =>
+      delays.push(milliseconds),
+    );
+  try {
+    assert.equal(await ask(), "ended");
+    status = 429;
+    assert.equal(await ask(), "ended");
+    header = "2";
+    assert.equal(await ask(), "ended");
+    header = "invalid GMT";
+    assert.equal(await ask(), "ended");
+    status = 404;
+    header = undefined;
+    assert.equal(await ask(), "unsupported");
+    assert.deepEqual(delays, [undefined, undefined, 2000, undefined]);
+  } finally {
+    await router.close();
+  }
+});
+
+it("reports when a router does not support automatic updates", async () => {
+  const router = await startFakeRouter((request, response) => {
+    if (request.url === "/models/sse") {
+      json(response, {}, 404);
+      return;
+    }
+    json(
+      response,
+      request.url === "/models"
+        ? {
+            data: [
+              {
+                id: "unsupported-model",
+                status: { value: "unloaded" },
+                context_length: 4096,
+              },
+            ],
+          }
+        : { models_autoload: true },
+    );
+  });
+  const k = await kindServer(
+    { name: llamaCppPlugin.name, root: ROOT, server: llamaServer },
+    LlamaCppModels,
+    context,
+  );
+  try {
+    const { ann, provider } = await seededAdmin(k);
+    await k.holding(ann, k.pi, provider, async (ref, ctx) => {
+      await ref.setUrl!({ url: router.url }, ctx);
+      await until(
+        ref.url!,
+        (url) => url === router.url,
+        within("the fake router URL", ctx),
+      );
+      await waitForModels(
+        ref,
+        ctx,
+        ["unsupported-model"],
+        "the fake router refresh",
+      );
+      await until(
+        ref.routerStatus!,
+        ({ events }) => events === "unsupported",
+        within("the unsupported event stream", ctx),
+      );
+      assert.equal(ref.url!.value, router.url);
+      assert.ok(router.requests.includes("/models"));
+      assert.ok(router.requests.includes("/models/sse"));
+      assert.equal(ref.routerStatus!.value.catalogStale, false);
+    });
+  } finally {
+    await k.close();
+    await router.close();
+  }
+});
+
 it("refreshes at the start, after an event and when the stream opens again, and not in between", async () => {
   const streams: ServerResponse[] = [];
+  let listed: readonly string[] = ["initial-model"];
   const router = await startFakeRouter((request, response) => {
     if (request.url === "/models/sse") {
       openStream(response);
@@ -104,44 +218,133 @@ it("refreshes at the start, after an event and when the stream opens again, and 
     } else {
       json(
         response,
-        request.url === "/models" ? { data: [] } : { models_autoload: true },
+        request.url === "/models"
+          ? {
+              data: listed.map((id) => ({
+                id,
+                status: { value: "unloaded" },
+                context_length: 4096,
+              })),
+            }
+          : { models_autoload: true },
       );
     }
   });
   const reads = () => router.requests.filter((url) => url === "/models").length;
-  const oldUrl = process.env.PI_ROAM_LLAMA_CPP_URL;
-  process.env.PI_ROAM_LLAMA_CPP_URL = router.url;
   const k = await kindServer(
     { name: llamaCppPlugin.name, root: ROOT, server: llamaServer },
     LlamaCppModels,
     context,
   );
   try {
-    assert.ok(await eventually(() => reads() === 1 && streams.length === 1));
-    streams[0]!.write(
-      'data: {"model":"a","event":"model_status","data":{"status":"loading"}}\n\n',
-    );
-    await delay(800);
-    assert.equal(reads(), 1);
+    const { ann, provider } = await seededAdmin(k);
+    await k.holding(ann, k.pi, provider, async (ref, ctx) => {
+      await ref.setUrl!({ url: router.url }, ctx);
+      await until(
+        ref.url!,
+        (url) => url === router.url,
+        within("the fake router URL", ctx),
+      );
+      await waitForModels(
+        ref,
+        ctx,
+        ["initial-model"],
+        "the initial fake router refresh",
+      );
+      assert.ok(await eventually(() => reads() === 1 && streams.length === 1));
+      assert.ok(router.requests.includes("/models"));
+      assert.ok(router.requests.includes("/models/sse"));
 
-    // Two events of one action are one refresh.
-    streams[0]!.write('data: {"model":"*","event":"models_reload"}\n\n');
-    streams[0]!.write('data: {"model":"a","event":"model_remove"}\n\n');
-    assert.ok(await eventually(() => reads() === 2));
-    await delay(800);
-    assert.equal(reads(), 2);
+      const beforeLoading = ref.modelsRefreshedAt.value;
+      streams[0]!.write(
+        'data: {"model":"a","event":"model_status","data":{"status":"loading"}}\n\n',
+      );
+      await delay(800);
+      assert.equal(reads(), 1);
+      assert.deepEqual(ref.modelsRefreshedAt.value, beforeLoading);
 
-    // A stream that ends and opens again may be a restarted router.
-    streams[0]!.end();
-    assert.ok(await eventually(() => streams.length === 2 && reads() === 3));
+      // Events within the settle window share one refresh.
+      listed = ["event-model"];
+      streams[0]!.write('data: {"model":"*","event":"models_reload"}\n\n');
+      streams[0]!.write('data: {"model":"a","event":"model_remove"}\n\n');
+      assert.ok(await eventually(() => reads() === 2));
+      await waitForModels(ref, ctx, ["event-model"], "the event refresh");
+      await delay(800);
+      assert.equal(reads(), 2);
+
+      // A stream that ends and opens again may be a restarted router.
+      listed = ["reconnect-model"];
+      streams[0]!.end();
+      assert.ok(await eventually(() => streams.length === 2 && reads() === 3));
+      await waitForModels(
+        ref,
+        ctx,
+        ["reconnect-model"],
+        "the reconnect refresh",
+      );
+    });
   } finally {
     await k.close();
     await router.close();
-    if (oldUrl === undefined) {
-      delete process.env.PI_ROAM_LLAMA_CPP_URL;
-    } else {
-      // eslint-disable-next-line require-atomic-updates -- Serialized cleanup restores the saved environment.
-      process.env.PI_ROAM_LLAMA_CPP_URL = oldUrl;
+  }
+});
+
+it("reconnects after 408 and honors a 429 Retry-After delay", async () => {
+  let streamRequests = 0;
+  let firstAt = 0;
+  let secondAt = 0;
+  let thirdAt = 0;
+  const router = await startFakeRouter((request, response) => {
+    if (request.url === "/models/sse") {
+      streamRequests++;
+      if (streamRequests === 1) {
+        firstAt = Date.now();
+        json(response, {}, 408);
+      } else if (streamRequests === 2) {
+        secondAt = Date.now();
+        response.writeHead(429, {
+          "Content-Type": "application/json",
+          "Retry-After": "1",
+        });
+        response.end("{}");
+      } else {
+        thirdAt = Date.now();
+        openStream(response);
+      }
+      return;
     }
+    json(
+      response,
+      request.url === "/models" ? { data: [] } : { models_autoload: true },
+    );
+  });
+  const k = await kindServer(
+    { name: llamaCppPlugin.name, root: ROOT, server: llamaServer },
+    LlamaCppModels,
+    context,
+  );
+  try {
+    const { ann, provider } = await seededAdmin(k);
+    await k.holding(ann, k.pi, provider, async (ref, ctx) => {
+      await ref.setUrl!({ url: router.url }, ctx);
+      assert.ok(
+        await eventually(() => streamRequests === 2, Date.now() + 8000),
+        "the 408 response reconnects after the default delay",
+      );
+      assert.ok(secondAt - firstAt >= 4000);
+      assert.ok(
+        await eventually(() => streamRequests === 3, Date.now() + 3500),
+        "the 429 response honors Retry-After",
+      );
+      assert.ok(thirdAt - secondAt >= 700);
+      await until(
+        ref.routerStatus!,
+        ({ events }) => events === "supported",
+        within("the reconnected event stream", ctx),
+      );
+    });
+  } finally {
+    await k.close();
+    await router.close();
   }
 });

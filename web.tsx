@@ -1,4 +1,3 @@
-// The llama.cpp provider's page facet: its Settings face, status and translations.
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { ComputerIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
 

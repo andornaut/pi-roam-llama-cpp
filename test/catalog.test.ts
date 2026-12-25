@@ -1,4 +1,3 @@
-// Router URL handling, model selection, metadata conversion and thinking detection against a fake router.
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 
@@ -7,7 +6,6 @@ import {
   inferenceUrl,
   normalizeServerUrl,
   readRouterCatalog,
-  serverUrlFromEnv,
   thinkingFromProps,
 } from "../catalog.ts";
 import { type FakeRouter, json, startFakeRouter } from "./fake-router.ts";
@@ -19,7 +17,7 @@ afterEach(async () => {
   fake = undefined;
 });
 
-it("normalizes router and inference URLs and reads the owner endpoint", () => {
+it("normalizes router and inference URLs", () => {
   assert.equal(
     normalizeServerUrl(" http://llamacpp.invalid:8080/v1/ "),
     "http://llamacpp.invalid:8080",
@@ -28,13 +26,6 @@ it("normalizes router and inference URLs and reads the owner endpoint", () => {
     inferenceUrl("http://llamacpp.invalid:8080/v1"),
     "http://llamacpp.invalid:8080/v1",
   );
-  assert.equal(
-    serverUrlFromEnv({
-      PI_ROAM_LLAMA_CPP_URL: "http://llamacpp.invalid:8080/v1",
-    }),
-    "http://llamacpp.invalid:8080",
-  );
-  assert.equal(serverUrlFromEnv({}), "http://127.0.0.1:9931");
   assert.throws(() => normalizeServerUrl("file:///tmp/model"), /http or https/);
   assert.throws(
     () => normalizeServerUrl("http://user:secret@llamacpp.invalid:8080"),

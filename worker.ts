@@ -1,4 +1,3 @@
-// The llama.cpp provider on a session's worker: OpenAI chat completions through pi-ai's request code.
 import { defineFacet, type Provider } from "@earendil-works/pi-roam/v1";
 import { openAICompletionsApi } from "@earendil-works/pi-roam/v1/worker";
 import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -24,9 +23,7 @@ export function llamaProvider(): Provider {
     },
     chatApis: ["openai-completions"],
     getModels: () => [],
-    stream: (model, context, options) =>
-      completions.stream(model, context, options),
-    streamSimple: (model, context, options) =>
-      completions.streamSimple(model, context, options),
+    stream: completions.stream,
+    streamSimple: completions.streamSimple,
   };
 }

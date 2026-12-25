@@ -1,5 +1,5 @@
-// The router's event stream (`GET /models/sse`): which of its events change the catalog, and one connection to it.
-// It uses node:http because fetch ends a response whose body is idle for five minutes, and a quiet router sends none.
+// This module uses node:http because fetch ends a response whose body is idle
+// for five minutes, and a quiet router sends none.
 import http from "node:http";
 import https from "node:https";
 
@@ -8,16 +8,40 @@ const ANSWER_TIMEOUT_MS = 15_000;
 /** How long a silent connection waits before TCP checks that the router is still there. */
 const KEEP_ALIVE_MS = 60_000;
 
-/** What one connection tells. */
 export type RouterEventsHandler = {
-  /** The stream is open: events from now on arrive. */
   readonly opened: () => void;
-  /** The catalog changed. */
   readonly changed: () => void;
 };
 
 /** How one connection ended; `unsupported`: this router has no such stream. */
 export type RouterEventsEnd = "ended" | "unsupported";
+
+/** Parses Retry-After seconds or an HTTP-date, answering undefined for a missing or invalid value. */
+export function retryAfterMs(
+  value: string | string[] | undefined,
+  now = Date.now(),
+): number | undefined {
+  const header = Array.isArray(value) ? value[0] : value;
+  if (header === undefined) {
+    return undefined;
+  }
+  const text = header.trim();
+  if (/^\d+$/u.test(text)) {
+    const seconds = Number(text);
+    if (
+      !Number.isSafeInteger(seconds) ||
+      seconds > Math.floor(Number.MAX_SAFE_INTEGER / 1000)
+    ) {
+      return undefined;
+    }
+    return seconds * 1000;
+  }
+  if (!text.endsWith("GMT")) {
+    return undefined;
+  }
+  const at = Date.parse(text);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - now);
+}
 
 /** Whether event `value` changes what the catalog lists: its models, their context window or their thinking levels. */
 export function changesCatalog(value: unknown): boolean {
@@ -69,6 +93,7 @@ export function followRouterEvents(
   serverUrl: string,
   { changed, opened }: RouterEventsHandler,
   signal: AbortSignal,
+  onRetryAfter?: (milliseconds: number | undefined) => void,
 ): Promise<RouterEventsEnd> {
   return new Promise((resolve) => {
     const url = new URL(`${serverUrl}/models/sse`);
@@ -92,8 +117,18 @@ export function followRouterEvents(
         response.headers["content-type"]?.startsWith("text/event-stream") ===
         true;
       if (statusCode !== 200 || !isStream) {
-        // A server error may pass; any other answer is a router without the stream.
-        end(statusCode >= 500 ? "ended" : "unsupported");
+        if (statusCode === 408 || statusCode === 429) {
+          // Transient responses end for retry; a valid 429 Retry-After supplies the delay.
+          onRetryAfter?.(
+            statusCode === 429
+              ? retryAfterMs(response.headers["retry-after"])
+              : undefined,
+          );
+          end("ended");
+        } else {
+          // Server errors end for retry; other responses mark the stream unsupported.
+          end(statusCode >= 500 ? "ended" : "unsupported");
+        }
         request.destroy();
         return;
       }
@@ -107,7 +142,7 @@ export function followRouterEvents(
               changed();
             }
           } catch {
-            // An event that is not JSON names no change; the scheduled refresh still reads the catalog.
+            // Malformed event data does not identify a catalog change.
           }
         }),
       );

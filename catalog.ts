@@ -1,5 +1,4 @@
-// llama.cpp router catalog reading and conversion to pi-ai chat models. Adapted from Pi's native llama.cpp provider;
-// this module has no Pi Roam facet state, so the router protocol can be tested against an independent fake server.
+// Router protocol code has no Pi Roam facet state, so tests can use an independent fake server.
 import type { Api, Model } from "@earendil-works/pi-roam/v1";
 import type { ModelId } from "@earendil-works/pi-roam/v1/providers";
 
@@ -74,16 +73,8 @@ export function normalizeServerUrl(value: string): string {
   return url.toString().replace(/\/$/u, "");
 }
 
-/** The OpenAI-compatible inference base for a router address. */
 export function inferenceUrl(serverUrl: string): string {
   return `${normalizeServerUrl(serverUrl)}/v1`;
-}
-
-/** The owner-configured router address, Pi's default when the variable is unset. */
-export function serverUrlFromEnv(env: NodeJS.ProcessEnv = process.env): string {
-  return normalizeServerUrl(
-    env.PI_ROAM_LLAMA_CPP_URL || "http://127.0.0.1:9931",
-  );
 }
 
 /**
@@ -124,7 +115,6 @@ export async function readRouterCatalog(
   );
 }
 
-/** Whether the router offers this entry for a chat request now. */
 export function modelIsSelectable(
   model: RouterModel,
   routerAutoload: boolean,
@@ -365,7 +355,6 @@ export function thinkingFromProps(props: RouterProps): Thinking {
   return { reasoning: false, compat: NO_THINKING_COMPAT };
 }
 
-/** Each catalog entry with its source kind, in router order. */
 export function classifyLlamaModels(
   catalog: readonly RouterModel[],
 ): { model: RouterModel; kind: ModelKind }[] {

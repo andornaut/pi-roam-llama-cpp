@@ -1,5 +1,3 @@
-// The live llama.cpp catalog and model provider on the server. Each provider stores its router URL; a blank URL uses
-// the environment/default. Changing it resets the catalog and immediately fetches the new router.
 import { setTimeout as delay } from "node:timers/promises";
 
 import {
@@ -44,20 +42,25 @@ import {
   inferenceUrl,
   normalizeServerUrl,
   readRouterCatalog,
-  serverUrlFromEnv,
 } from "./catalog.ts";
-import { LLAMA_PROVIDER, LlamaCppModels, RouterUrl } from "./contract.ts";
+import {
+  LLAMA_PROVIDER,
+  LlamaCppModels,
+  RouterStatus,
+  RouterUrl,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { llamaCppPlugin } from "./plugin.ts";
 import { followRouterEvents } from "./router-events.ts";
 
 export const CATALOG_RETRY_MS = 30 * 1000;
-/** How long after the event stream ended it is opened again: a restarted router is noticed soon. */
+const DEFAULT_SERVER_URL = "http://127.0.0.1:9931";
+/** Default reconnect delay, so a restarted router is noticed soon; a valid 429 Retry-After overrides it. */
 const EVENTS_RETRY_MS = 5 * 1000;
-/** How long after a router event the catalog is read: one action may send several. */
+/** How long after a router event the catalog is read, so bursts share one refresh. */
 const EVENT_SETTLE_MS = 500;
 
-/** Version 1 of the stored router settings, before the refresh interval was editable. */
+/** Version 1 of the stored router settings. */
 export const UrlsV1 = llamaCppPlugin.table("urls", {
   version: 1,
   columns: { id: str(), url: json(RouterUrl, { version: 1 }) },
@@ -66,14 +69,14 @@ export const UrlsV1 = llamaCppPlugin.table("urls", {
 
 const V2_DEFAULT_REFRESH_SECONDS = 5 * 60;
 
-/** Version 2: the stored URL plus its shared refresh interval, with its original default preserved. */
+/** Version 2: adds the interval and preserves existing rows at five minutes. */
 export const UrlsV2 = evolveTable(UrlsV1, (t) =>
   t.add("refreshSeconds", int({ default: V2_DEFAULT_REFRESH_SECONDS })),
 );
 
 const V3_DEFAULT_REFRESH_SECONDS = 60 * 60;
 
-/** Version 3: defaults new rows to one hour and copies every existing interval unchanged. */
+/** Version 3: defaults new rows to one hour and preserves existing intervals. */
 const UrlsV3 = evolveTable(UrlsV2, (t) =>
   t
     .rename("refreshSeconds", "refreshSecondsV2")
@@ -82,11 +85,11 @@ const UrlsV3 = evolveTable(UrlsV2, (t) =>
     .drop("refreshSecondsV2"),
 );
 
-/** Version 4: the stored URL alone. */
+/** Version 4: stores only the router URL. */
 export const Urls = evolveTable(UrlsV3, (t) => t.drop("refreshSeconds"));
 const URL_ID = "local";
 
-/** Version 1 of the offered catalog, before URL editing. */
+/** Version 1 of the offered catalog. */
 const LlamaModelsOfferedV1 = llamaCppPlugin.local("models-offered", {
   version: 1,
   params: {},
@@ -99,12 +102,17 @@ const LlamaModelsOfferedV1 = llamaCppPlugin.local("models-offered", {
   },
 });
 
-/** Version 2: the offered catalog plus its editable URL and removal cleanup. */
-export const LlamaModelsOffered = evolve(LlamaModelsOfferedV1, (e) =>
+/** Version 2: adds URL editing and removal cleanup. */
+export const LlamaModelsOfferedV2 = evolve(LlamaModelsOfferedV1, (e) =>
   e
     .addState("url", RouterUrl)
     .addMethod("setUrl", obj({ url: RouterUrl }), RouterUrl)
     .addMethod("remove", obj({}), nul()),
+);
+
+/** Version 3: adds router status for Settings notices. */
+export const LlamaModelsOffered = evolve(LlamaModelsOfferedV2, (e) =>
+  e.addState("routerStatus", RouterStatus),
 );
 
 const PromptCacheValue = llamaCppPlugin.thingValue(
@@ -121,15 +129,16 @@ type Listing = {
   readonly models: readonly ChatModel[];
   readonly catalog: ModelCatalog;
   readonly refreshedAt: ModelsRefreshedAt;
+  readonly routerStatus: RouterStatus;
 };
 
 const INITIAL: Listing = {
   models: [],
   catalog: { kind: "listed" },
   refreshedAt: { kind: "never" },
+  routerStatus: { catalogStale: false, events: "unknown" },
 };
 
-/** Serves the live catalog and the seeded model provider on `host`. */
 export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
   host.serve(LlamaModelsOffered, (_params, self) => {
     const urls = self.table(Urls);
@@ -166,6 +175,7 @@ export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
       ),
       catalog: self.derive([listing], ([state]) => state.catalog),
       refreshedAt: self.derive([listing], ([state]) => state.refreshedAt),
+      routerStatus: self.derive([listing], ([state]) => state.routerStatus),
       url: self.derive([storedUrl], ([stored]) => effectiveUrl(stored)),
       definition: async ({ model }) => {
         const found = listing.value.models.find(({ id }) => id === model);
@@ -193,6 +203,10 @@ export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
     };
   });
 
+  serveLlamaProvider(host);
+}
+
+function serveLlamaProvider(host: FacetHost<PiRoamPrincipal>): void {
   thingServer(host, LlamaCppModels, {
     values: [PromptCacheValue],
     implement: ({ self, thing }) => {
@@ -211,6 +225,7 @@ export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
         ),
         models: self.list("models", offered.rows).value,
         url: () => offered.url,
+        routerStatus: () => offered.routerStatus,
         setUrl: ({ url }, ctx) => offered.setUrl({ url }, ctx),
         authorize: async () => ({
           auth: { apiKey: "local", baseUrl: inferenceUrl(offered.url.value) },
@@ -219,7 +234,7 @@ export function serveLlamaModels(host: FacetHost<PiRoamPrincipal>): void {
         signInAgain: async () => {
           throw invalid(
             "args",
-            "andornaut.llama-cpp: the local router needs no sign-in",
+            "andornaut.llama-cpp: the llama.cpp router needs no sign-in",
           );
         },
         modelsRefreshedAt: self.derive([offered.refreshedAt], ([at]) => at),
@@ -245,12 +260,9 @@ function normalizeStoredUrl(url: string): string {
 }
 
 function effectiveUrl(stored: string): string {
-  return stored === "" ? serverUrlFromEnv() : stored;
+  return stored === "" ? DEFAULT_SERVER_URL : stored;
 }
 
-/**
- * One refresh at a time: at the start, after a router event, and 30 seconds after a failure.
- */
 class LlamaCatalog {
   readonly #listing: Writable<Listing>;
   readonly #schedule = new CheckSchedule();
@@ -259,7 +271,7 @@ class LlamaCatalog {
   #ended: AbortSignal | undefined;
   #serverUrl = "";
   #followed = false;
-  /** How many changes the router told of, so one that arrives during a refresh starts another. */
+  /** Tracks events so one arriving during a refresh schedules another. */
   #changes = 0;
 
   constructor(listing: Writable<Listing>) {
@@ -293,7 +305,6 @@ class LlamaCatalog {
     this.#schedule.dueAt(0);
   }
 
-  /** Runs scheduled refreshes until the object's live context ends. */
   async schedule(ctx: Context): Promise<void> {
     await this.#schedule.run(async (context) => {
       try {
@@ -312,26 +323,30 @@ class LlamaCatalog {
   }
 
   /**
-   * Follows the router's events until the object's live context ends, and connects again shortly after a
-   * connection ends. The router may have restarted meanwhile, so opening again counts as a change. A router without
-   * events is not asked again until its address is saved or the plugin starts.
+   * Follows the router's events until the object's live context ends, then reconnects after the default delay or a
+   * valid 429 Retry-After. The router may have restarted meanwhile, so opening again counts as a change. A router
+   * without events is not asked again until its address is saved or the plugin starts.
    */
   async followEvents(ctx: Context): Promise<void> {
     let followed: AbortController | undefined;
     while (ctx.abortSignal?.aborted !== true) {
       const runs = this.#runs;
-      // The first connection to a router opens beside its first refresh.
+      // The initial refresh already covers the first connection.
       const again = followed === runs;
       followed = runs;
       const signal =
         ctx.abortSignal === undefined
           ? runs.signal
           : AbortSignal.any([runs.signal, ctx.abortSignal]);
+      let retryAfterMs: number | undefined;
       // eslint-disable-next-line no-await-in-loop -- one connection at a time
       const end = await followRouterEvents(
         this.#serverUrl,
         {
           opened: () => {
+            if (runs === this.#runs) {
+              this.#setEvents("supported");
+            }
             if (again) {
               this.#changed();
             }
@@ -339,17 +354,34 @@ class LlamaCatalog {
           changed: () => this.#changed(),
         },
         signal,
+        (milliseconds) => {
+          retryAfterMs = milliseconds;
+        },
       );
-      // Another router ends the wait before the next connection.
+      if (end === "unsupported" && runs === this.#runs) {
+        this.#setEvents("unsupported");
+      }
+      // Saving another router aborts this wait.
       const wait =
         end === "unsupported"
           ? aborted(signal)
-          : delay(EVENTS_RETRY_MS, undefined, { signal }).catch(
-              () => undefined,
-            );
+          : delay(retryAfterMs ?? EVENTS_RETRY_MS, undefined, {
+              signal,
+            }).catch(() => undefined);
       // eslint-disable-next-line no-await-in-loop -- one connection at a time
       await wait;
     }
+  }
+
+  #setEvents(events: RouterStatus["events"]): void {
+    const current = this.#listing.value;
+    if (current.routerStatus.events === events) {
+      return;
+    }
+    this.#listing.set({
+      ...current,
+      routerStatus: { ...current.routerStatus, events },
+    });
   }
 
   #changed(): void {
@@ -380,6 +412,10 @@ class LlamaCatalog {
         models,
         catalog: { kind: "listed" },
         refreshedAt: { kind: "refreshed", at: epochOf(Date.now()) },
+        routerStatus: {
+          ...this.#listing.value.routerStatus,
+          catalogStale: false,
+        },
       });
       this.#schedule.dueIn(
         changes === this.#changes ? Number.POSITIVE_INFINITY : EVENT_SETTLE_MS,
@@ -392,16 +428,19 @@ class LlamaCatalog {
       if (signal.aborted && context.abortSignal?.aborted === true) {
         return;
       }
-      if (this.#listing.value.refreshedAt.kind === "never") {
-        this.#listing.set({
-          ...this.#listing.value,
-          catalog: {
-            kind: "failed",
-            message: messages.message("catalogFailed"),
-            details: error instanceof Error ? error.message : String(error),
-          },
-        });
-      }
+      const current = this.#listing.value;
+      const stale = current.refreshedAt.kind === "refreshed";
+      this.#listing.set({
+        ...current,
+        catalog: stale
+          ? current.catalog
+          : {
+              kind: "failed",
+              message: messages.message("catalogFailed"),
+              details: error instanceof Error ? error.message : String(error),
+            },
+        routerStatus: { ...current.routerStatus, catalogStale: stale },
+      });
       throw error;
     }
   }

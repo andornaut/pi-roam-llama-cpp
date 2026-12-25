@@ -8,7 +8,6 @@ coverage/
 .*-kit/
 .worktrees/
 
-# IDE
 .vscode/
 .idea/
 *.swp

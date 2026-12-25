@@ -1,12 +1,15 @@
-// A router timeout schedules the documented retry instead of causing an immediate retry loop.
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import {
+  BACKGROUND_CONTEXT as context,
+  until,
+} from "@earendil-works/pi-roam/v1";
 import {
   type KindServer,
   kindServer,
+  within,
 } from "@earendil-works/pi-roam/v1/testing";
 
 import { LlamaCppModels } from "../contract.ts";
@@ -14,6 +17,7 @@ import { CATALOG_RETRY_MS } from "../models.ts";
 import { llamaCppPlugin } from "../plugin.ts";
 import llamaServer from "../server.ts";
 import { type FakeRouter, startFakeRouter } from "./fake-router.ts";
+import { seededProvider } from "./provider-helpers.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const nativeTimeout = AbortSignal.timeout;
@@ -23,7 +27,8 @@ it("schedules a delayed retry after a timeout", async () => {
   const delays: number[] = [];
   let k: KindServer<typeof LlamaCppModels> | undefined;
   let fake: FakeRouter | undefined;
-  const oldUrl = process.env.PI_ROAM_LLAMA_CPP_URL;
+  let requestSeen = false;
+  let requestDelayCount = 0;
   AbortSignal.timeout = (ms) => nativeTimeout(Math.min(ms, 20));
   globalThis.setTimeout = ((
     handler: (...args: unknown[]) => void,
@@ -34,36 +39,75 @@ it("schedules a delayed retry after a timeout", async () => {
     return nativeSetTimeout(handler, ms, ...args);
   }) as typeof setTimeout;
   try {
-    fake = await startFakeRouter(() => {});
-    // eslint-disable-next-line require-atomic-updates -- Serialized setup; finally restores the environment.
-    process.env.PI_ROAM_LLAMA_CPP_URL = fake.url;
+    fake = await startFakeRouter((request) => {
+      if (request.url === "/models") {
+        requestSeen = true;
+        requestDelayCount = delays.length;
+      }
+    });
     k = await kindServer(
       { name: llamaCppPlugin.name, root: ROOT, server: llamaServer },
       LlamaCppModels,
       context,
     );
-    const deadline = Date.now() + 2000;
-    const retryScheduled = () =>
-      delays.some(
-        (ms) => ms >= CATALOG_RETRY_MS - 1000 && ms <= CATALOG_RETRY_MS,
+    const ann = await k.person("Ann");
+    const provider = await seededProvider(k);
+    await k.role(
+      k.pi,
+      provider,
+      { kind: "person", person: ann.person },
+      "admin",
+    );
+    await k.holding(ann, k.pi, provider, async (ref, ctx) => {
+      await ref.setUrl!({ url: fake!.url }, ctx);
+      await until(
+        ref.url!,
+        (url) => url === fake!.url,
+        within("the fake router URL", ctx),
       );
-    while (!retryScheduled() && Date.now() < deadline) {
-      // eslint-disable-next-line no-await-in-loop -- Each poll starts after the previous delay.
-      await new Promise((resolve) => {
-        nativeSetTimeout(resolve, 10);
-      });
-    }
-    assert.ok(retryScheduled(), `retry delays seen: ${delays.join(", ")}`);
+      await until(
+        ref.modelsRefreshedAt,
+        ({ kind }) => kind === "never",
+        within("the reset catalog", ctx),
+      );
+      const waitFor = async (done: () => boolean) => {
+        const deadline = Date.now() + 2000;
+        while (!done() && Date.now() < deadline) {
+          // eslint-disable-next-line no-await-in-loop -- Each poll starts after the previous delay.
+          await new Promise((resolve) => {
+            nativeSetTimeout(resolve, 10);
+          });
+        }
+        return done();
+      };
+      assert.ok(
+        await waitFor(() => requestSeen),
+        `fake router requests: ${fake!.requests.join(", ")}`,
+      );
+      assert.ok(
+        await waitFor(() => ref.info.value.catalog.kind === "failed"),
+        "the fake router request timed out",
+      );
+      const retryScheduled = () =>
+        delays
+          .slice(requestDelayCount)
+          .some(
+            (ms) => ms >= CATALOG_RETRY_MS - 1000 && ms <= CATALOG_RETRY_MS,
+          );
+      assert.ok(
+        await waitFor(retryScheduled),
+        `retry delays seen: ${delays.join(", ")}`,
+      );
+      assert.equal(
+        fake!.requests.filter((url) => url === "/models").length,
+        1,
+        "only the fake router timeout is measured",
+      );
+    });
   } finally {
     await k?.close();
     await fake?.close();
     AbortSignal.timeout = nativeTimeout;
     globalThis.setTimeout = nativeSetTimeout;
-    if (oldUrl === undefined) {
-      delete process.env.PI_ROAM_LLAMA_CPP_URL;
-    } else {
-      // eslint-disable-next-line require-atomic-updates -- Serialized cleanup restores the saved environment.
-      process.env.PI_ROAM_LLAMA_CPP_URL = oldUrl;
-    }
   }
 });
