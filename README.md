@@ -61,7 +61,7 @@ Leave the URL field blank and save to restore the fallback address. The fallback
 
 ### Example configuration
 
-A saved **URL** takes precedence over the fallback. A blank value uses `PI_ROAM_LLAMA_CPP_URL`, then the built-in loopback default when the variable is unset. For example, both can use `http://llamacpp.example.com:8080`; the loopback default can be represented by `http://loopback.example.com:9931`. These are documentation placeholders, not live endpoints. Router autoload is enabled. Authenticated routers, decision/classifier models, image generation, and plugin-managed load, unload and download controls are not enabled.
+For example, both can use `http://llamacpp.example.com:8080`; the loopback default can be represented by `http://loopback.example.com:9931`. These are documentation placeholders, not live endpoints. These examples assume a router with autoload enabled. Authenticated routers, decision/classifier models, image generation, and plugin-managed load, unload and download controls are not enabled.
 
 The native fallback can be configured with this systemd drop-in; a saved **URL** can contain the same placeholder router address:
 
@@ -77,7 +77,6 @@ With this configuration:
 
 - **Provider:** one `llama.cpp` provider backed by the example router.
 - **Catalog:** chat models advertised by the router are selectable, including unloaded models while autoload is enabled. The last good catalog remains available after a refresh failure.
-- **Refresh:** at the start, on router events and on demand; failed refreshes retry after 30 seconds, and requests time out after 15 seconds.
 - **Compatibility:** advertised image input is supported; decision/classifier models, image generation, authenticated routers, and load/unload/download controls are not.
 - **Changes and restarts:** saving a URL clears the old catalog and fetches the new router immediately. The saved URL survives provider reloads; a Pi Roam restart starts with an empty in-memory catalog until the first successful fetch.
 
