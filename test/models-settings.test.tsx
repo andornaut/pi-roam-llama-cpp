@@ -22,6 +22,8 @@ import {
   standInValue,
 } from "@earendil-works/pi-roam/v1/testing/page";
 import { ThingPart } from "@earendil-works/pi-roam/v1/web";
+import { ThingPages } from "@earendil-works/pi-roam/v1/web/kit";
+import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -149,6 +151,26 @@ function assertReadOnly(on: PageStandIns): void {
   );
   assert.deepEqual(on.errors, []);
 }
+
+it("registers provider Settings without a global Preferences section", () => {
+  const contributions: [unknown, unknown][] = [];
+  const self = {
+    contribute: (registry: unknown, value: unknown) => {
+      contributions.push([registry, value]);
+    },
+  } as unknown as Parameters<typeof web.setup>[1];
+  web.setup({} as Parameters<typeof web.setup>[0], self);
+  const pages = contributions.find(
+    ([registry]) => registry === ThingPages,
+  )?.[1] as readonly { kind: string; settings?: unknown }[] | undefined;
+  assert.equal(pages?.length, 1);
+  assert.equal(pages?.[0]?.kind, LlamaCppModels.name);
+  assert.notEqual(pages?.[0]?.settings, undefined);
+  assert.equal(
+    contributions.some(([registry]) => registry === PreferenceSections),
+    false,
+  );
+});
 
 it("shows the local router sign-in status", async () => {
   const on = await openBase();

@@ -13,9 +13,5 @@ export const messages = llamaCppPlugin.messages({
     urlHint:
       "Router address, with or without /v1. Leave blank to use the environment or default address.",
     urlInvalid: "Enter an HTTP or HTTPS URL without embedded credentials.",
-    preferencesHint:
-      "The router URL is shared with everyone and all agent workers. " +
-      "Edit it in the provider's Settings.",
-    preferencesOpen: "Open llama.cpp provider Settings",
   },
 });

@@ -37,9 +37,9 @@ Restart Pi Roam if the Plugins page requests it. A foreground server started wit
 
 ## Configuration
 
-Open the **llama.cpp** provider's Settings, edit **URL**, and choose **Save URL**. HTTP and HTTPS addresses are accepted, with or without a trailing `/v1`. Embedded credentials are rejected. Saving stores the address in Pi Roam, clears the old router's catalog, and fetches the new router immediately—no environment edit or restart is needed.
+Open **Things → Model providers → llama.cpp → Settings**, edit **URL**, and choose **Save URL**. HTTP and HTTPS addresses are accepted, with or without a trailing `/v1`. Embedded credentials are rejected. Saving stores the address in Pi Roam, clears the old router's catalog, and fetches the new router immediately—no environment edit or restart is needed.
 
-The URL is shared with everyone and all agent workers, not a personal preference. Global **Preferences → llama.cpp** links to these same shared provider Settings.
+The URL is shared with everyone and all agent workers, not a personal preference.
 
 ### Refresh events
 
@@ -82,7 +82,7 @@ With this configuration:
 ## Usage
 
 1. Start the llama.cpp router and make sure its model presets are available.
-2. If needed, set **URL** in the provider's Settings and save it. Global **Preferences → llama.cpp** opens the same Settings.
+2. If needed, set **URL** in **Things → Model providers → llama.cpp → Settings** and save it.
 3. Open Pi Roam's model picker and choose a model under **llama.cpp**.
 4. Use **Refresh models** in Settings whenever you want to fetch the catalog immediately.
 
