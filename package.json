@@ -1,8 +1,9 @@
 {
   "name": "@andornaut/pi-roam-llama-cpp",
   "version": "0.1.0",
-  "description": "Live llama.cpp router models for Pi Roam, with OpenAI-compatible chat and automatic catalog refresh.",
+  "description": "Pi Roam plugin that offers the live models of a llama.cpp router.",
   "license": "MIT",
+  "author": "andornaut",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/andornaut/pi-roam-llama-cpp.git"
@@ -11,11 +12,16 @@
     "url": "https://github.com/andornaut/pi-roam-llama-cpp/issues"
   },
   "homepage": "https://github.com/andornaut/pi-roam-llama-cpp#readme",
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
+    "pi-package",
     "pi-roam",
-    "plugin",
+    "pi-roam-plugin",
     "llama.cpp",
-    "local-models"
+    "local-models",
+    "model-provider"
   ],
   "type": "module",
   "exports": {

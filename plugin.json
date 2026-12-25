@@ -3,6 +3,6 @@
   "name": "andornaut.llama-cpp",
   "version": "0.1.0",
   "title": "llama.cpp",
-  "description": "Live llama.cpp router models for Pi Roam, with OpenAI-compatible chat and automatic catalog refresh.",
+  "description": "Pi Roam plugin that offers the live models of a llama.cpp router.",
   "requires": ["pi.providers"]
 }
