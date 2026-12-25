@@ -39,7 +39,7 @@ This is a Pi Roam plugin. `pi install` does not load it into the `pi` CLI.
 
 ## Configuration
 
-Open **Things → Model providers → llama.cpp → Settings**, edit **URL**, and choose **Save URL**. HTTP and HTTPS addresses are accepted, with or without a trailing `/v1`. Embedded credentials are rejected. Saving stores the address in Pi Roam, clears the old router's catalog, and fetches the new router immediately—no environment edit or restart is needed.
+Open **Things → Model providers → llama.cpp → Settings**, edit **URL**, and leave the field or press Enter to save it. HTTP and HTTPS addresses are accepted, with or without a trailing `/v1`. Invalid addresses, including those with embedded credentials, are not saved. Saving stores the address in Pi Roam, clears the old router's catalog, and fetches the new router immediately. No environment edit or restart is needed.
 
 The URL is shared with everyone and all agent workers, not a personal preference.
 
@@ -57,7 +57,7 @@ A router without the event stream is fetched at the start and on demand only: ch
 
 ### Fallback address
 
-Leave the URL field blank and save to restore the fallback address. The fallback comes from `PI_ROAM_LLAMA_CPP_URL` in the Pi Roam server's environment, or `http://127.0.0.1:9931` when that variable is unset. The variable is optional and is useful only for preconfiguring the default; it is not needed for normal use. A loopback fallback refers to the Pi Roam server machine, not the browser machine.
+Clear the URL field and leave it to restore the fallback address. The fallback comes from `PI_ROAM_LLAMA_CPP_URL` in the Pi Roam server's environment, or `http://127.0.0.1:9931` when that variable is unset. The variable is optional and is useful only for preconfiguring the default; it is not needed for normal use. A loopback fallback refers to the Pi Roam server machine, not the browser machine.
 
 ### Example configuration
 
@@ -83,7 +83,7 @@ With this configuration:
 ## Usage
 
 1. Start the llama.cpp router and make sure its model presets are available.
-2. If needed, set **URL** in **Things → Model providers → llama.cpp → Settings** and save it.
+2. If needed, set **URL** in **Things → Model providers → llama.cpp → Settings**.
 3. Open Pi Roam's model picker and choose a model under **llama.cpp**.
 4. Use **Refresh models** in Settings whenever you want to fetch the catalog immediately.
 

@@ -1,12 +1,10 @@
 // The llama.cpp provider's status and Settings face: router URL, models and catalog refresh.
-import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { Field, Input, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/pi-roam/v1";
 import {
   ErrorLine,
-  InputRow,
   type Owned,
   RowList,
-  RowNote,
   type ThingSettingsProps,
   useAction,
   useMessages,
@@ -83,7 +81,10 @@ export function LlamaModelsSettings({
   );
 }
 
-/** An editor's URL field. Saving normalizes the address and immediately follows the new router. */
+/**
+ * An editor's URL field, saved on Enter or when it loses the focus. An invalid draft is never sent. The field is
+ * read-only while a save is out, so an older save cannot replace a newer draft. A failed draft stays for a retry.
+ */
 export function LlamaUrlField({
   configure,
   url,
@@ -94,21 +95,6 @@ export function LlamaUrlField({
   const { t } = useMessages(messages);
   const action = useAction(configure);
   const [draft, setDraft] = useState<string>();
-  const shown = draft ?? url;
-  const typed = shown.trim();
-  const dirty = typed !== url;
-  const invalid = !validUrl(typed);
-  const save = async () => {
-    if (configure === undefined || !dirty || invalid || action.pending) {
-      return;
-    }
-    const result = await action.run((ctx) =>
-      configure.setUrl({ url: typed }, ctx),
-    );
-    if (result.kind === "done") {
-      setDraft((current) => (current === draft ? undefined : current));
-    }
-  };
   if (configure === undefined) {
     return (
       <RowList>
@@ -120,32 +106,46 @@ export function LlamaUrlField({
       </RowList>
     );
   }
+  const shown = draft ?? url;
+  const typed = shown.trim();
+  const invalid = !validUrl(typed);
+  const save = async () => {
+    if (draft === undefined || invalid || action.pending) {
+      return;
+    }
+    if (typed === url) {
+      setDraft(undefined);
+      return;
+    }
+    const result = await action.run((ctx) =>
+      configure.setUrl({ url: typed }, ctx),
+    );
+    if (result.kind === "done") {
+      setDraft(undefined);
+    }
+  };
   return (
-    <Stack align="stretch" gap="small">
-      <RowList>
-        <InputRow
-          data={{ "data-llama-cpp-url": url }}
-          end={
-            <Button
-              data-llama-cpp-url-save=""
-              disabled={!dirty || invalid}
-              hierarchy="secondary"
-              onClick={() => void save()}
-              pending={action.pending}
-            >
-              {t("urlSave")}
-            </Button>
+    <Field.Root invalid={invalid}>
+      <Field.Label>{t("url")}</Field.Label>
+      <Input
+        autoCapitalize="none"
+        autoComplete="off"
+        data-llama-cpp-url={url}
+        onBlur={() => void save()}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            void save();
           }
-          label={t("url")}
-          onChange={setDraft}
-          onSubmit={() => void save()}
-          placeholder="http://127.0.0.1:9931"
-          value={shown}
-        />
-      </RowList>
-      <RowNote>{t("urlHint")}</RowNote>
+        }}
+        onValueChange={(next: string) => setDraft(next)}
+        placeholder="http://127.0.0.1:9931"
+        readOnly={action.pending}
+        spellCheck={false}
+        value={shown}
+      />
+      <Field.Description>{t("urlHint")}</Field.Description>
       <ErrorLine text={invalid ? t("urlInvalid") : action.error} />
-    </Stack>
+    </Field.Root>
   );
 }
 

@@ -142,10 +142,6 @@ function assertReadOnly(on: PageStandIns): void {
   assert.equal(on.screen.queryByLabelText("URL") === null, true);
   assert.equal(on.screen.queryByText(initialUrl) !== null, true);
   assert.equal(
-    on.screen.queryByRole("button", { name: "Save URL" }) === null,
-    true,
-  );
-  assert.equal(
     on.screen.queryByRole("button", { name: "Refresh models" }) === null,
     true,
   );
@@ -188,57 +184,130 @@ it("shows the local router sign-in status", async () => {
   assert.deepEqual(on.errors, []);
 });
 
-it("edits and saves the router URL", async () => {
+type SetUrl = (args: { readonly url: string }) => Promise<string>;
+
+/** Render the URL field alone with `setUrl` as its write. */
+async function openField(
+  setUrl: SetUrl,
+): Promise<{ on: PageStandIns; input: HTMLInputElement }> {
   const on = await openBase();
-  let saved = "";
   const props = {
     url: initialUrl,
-    configure: {
-      setUrl: async ({ url }: { readonly url: string }) => {
-        saved = url;
-        return url;
-      },
-    },
+    configure: { setUrl },
   } as unknown as ComponentProps<typeof LlamaUrlField>;
   on.render(<LlamaUrlField {...props} />);
-  const input = await on.screen.findByLabelText("URL");
+  const input = (await on.screen.findByLabelText("URL")) as HTMLInputElement;
+  return { on, input };
+}
+
+it("saves the router URL once on Enter, not again on blur", async () => {
+  const saved: string[] = [];
+  const { input, on } = await openField(async ({ url }) => {
+    saved.push(url);
+    return url;
+  });
   await on.user.clear(input);
-  await on.user.type(input, "http://llamacpp.invalid:8080/v1");
-  await on.user.click(on.screen.getByRole("button", { name: "Save URL" }));
-  await waitFor(() => assert.equal(saved, "http://llamacpp.invalid:8080/v1"));
+  await on.user.type(input, " http://llamacpp.invalid:8080/v1 {Enter}");
+  await waitFor(() =>
+    assert.deepEqual(saved, ["http://llamacpp.invalid:8080/v1"]),
+  );
+  await waitFor(() => assert.equal(input.value, initialUrl));
+  await on.user.tab();
+  assert.equal(saved.length, 1);
   assert.deepEqual(on.errors, []);
 });
 
-it("renders the registered Settings part, validates URL and uses configure and manage", async () => {
+it("does not save an unchanged URL on blur", async () => {
+  const saved: string[] = [];
+  const { input, on } = await openField(async ({ url }) => {
+    saved.push(url);
+    return url;
+  });
+  await on.user.type(input, "0");
+  await on.user.type(input, "{Backspace} ");
+  await on.user.tab();
+  await waitFor(() => assert.equal(input.value, initialUrl));
+  assert.deepEqual(saved, []);
+});
+
+it("takes no edits or second save while a save is out", async () => {
+  const saved: string[] = [];
+  const answer = Promise.withResolvers<string>();
+  const { input, on } = await openField(({ url }) => {
+    saved.push(url);
+    return answer.promise;
+  });
+  await on.user.clear(input);
+  await on.user.type(input, "http://first.invalid{Enter}");
+  await waitFor(() => assert.equal(input.readOnly, true));
+  await on.user.type(input, "/late{Enter}");
+  await on.user.tab();
+  assert.equal(input.value, "http://first.invalid");
+  assert.deepEqual(saved, ["http://first.invalid"]);
+  answer.resolve("http://first.invalid");
+  await waitFor(() => assert.equal(input.readOnly, false));
+  assert.deepEqual(on.errors, []);
+});
+
+it("keeps a draft whose save failed and retries it", async () => {
+  const saved: string[] = [];
+  const { input, on } = await openField(async ({ url }) => {
+    saved.push(url);
+    if (saved.length === 1) {
+      throw new Error("refused");
+    }
+    return url;
+  });
+  await on.user.clear(input);
+  await on.user.type(input, "http://retry.invalid");
+  await on.user.tab();
+  await waitFor(() => assert.equal(saved.length, 1));
+  await waitFor(() => assert.equal(input.readOnly, false));
+  assert.equal(input.value, "http://retry.invalid");
+  await on.user.type(input, "{Enter}");
+  await waitFor(() => assert.equal(saved.length, 2));
+  await waitFor(() => assert.equal(input.value, initialUrl));
+});
+
+it("renders the registered Settings part, saves a valid URL on blur and refreshes separately", async () => {
   const on = await openSettings();
   const input = (await on.screen.findByLabelText("URL")) as HTMLInputElement;
-  const save = on.screen.getByRole("button", {
-    name: "Save URL",
-  }) as HTMLButtonElement;
   assert.equal(input.value, initialUrl);
+  assert.equal(on.screen.queryByRole("button", { name: /save/i }), null);
 
   await on.user.clear(input);
   await on.user.type(input, "http://user:secret@example.com");
   await on.screen.findByText(
     "Enter an HTTP or HTTPS URL without embedded credentials.",
   );
-  assert.equal(save.disabled, true);
+  await on.user.tab();
+  assert.equal(input.value, "http://user:secret@example.com");
   assert.equal(calls(on, "setUrl").length, 0);
 
   await on.user.clear(input);
   await on.user.type(input, "http://llamacpp.invalid:8080/v1");
-  await waitFor(() => assert.equal(save.disabled, false));
-  await on.user.click(save);
+  assert.equal(calls(on, "setUrl").length, 0);
+  await on.user.tab();
   await waitFor(() => assert.equal(calls(on, "setUrl").length, 1));
   assert.deepEqual(calls(on, "setUrl")[0]?.args, {
     url: "http://llamacpp.invalid:8080/v1",
   });
+  assert.equal(calls(on, "refreshModels").length, 0);
 
   await on.user.click(
     on.screen.getByRole("button", { name: "Refresh models" }),
   );
   await waitFor(() => assert.equal(calls(on, "refreshModels").length, 1));
   assert.deepEqual(on.errors, []);
+});
+
+it("restores the fallback address when the URL is cleared", async () => {
+  const on = await openSettings();
+  const input = await on.screen.findByLabelText("URL");
+  await on.user.clear(input);
+  await on.user.tab();
+  await waitFor(() => assert.equal(calls(on, "setUrl").length, 1));
+  assert.deepEqual(calls(on, "setUrl")[0]?.args, { url: "" });
 });
 
 it("shows labelled values without actions for a viewer", async () => {

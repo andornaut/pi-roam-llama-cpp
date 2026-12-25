@@ -9,9 +9,9 @@ export const messages = llamaCppPlugin.messages({
     tickReadUrl: "Read the llama.cpp router settings",
     tickConfigure: "Change the llama.cpp router settings",
     url: "URL",
-    urlSave: "Save URL",
     urlHint:
-      "Router address, with or without /v1. Leave blank to use the environment or default address.",
+      "Router address, with or without /v1. Saved when you leave the field. " +
+      "Clear it to use the environment or default address.",
     urlInvalid: "Enter an HTTP or HTTPS URL without embedded credentials.",
   },
 });
