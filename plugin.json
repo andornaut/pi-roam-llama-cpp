@@ -1,7 +1,7 @@
 {
   "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
   "name": "andornaut.llama-cpp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "title": "llama.cpp",
   "description": "Pi Roam plugin that offers the live models of a llama.cpp router.",
   "requires": ["pi.providers"]
