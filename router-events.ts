@@ -2,11 +2,14 @@
 // for five minutes, and a quiet router sends none.
 import http from "node:http";
 import https from "node:https";
+import { setTimeout as delay } from "node:timers/promises";
 
 /** How long the router may take to answer the request; the stream itself has no limit. */
 const ANSWER_TIMEOUT_MS = 15_000;
 /** How long a silent connection waits before TCP checks that the router is still there. */
 const KEEP_ALIVE_MS = 60_000;
+/** Largest delay accepted by Node timers, about 24.8 days. */
+export const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 export type RouterEventsHandler = {
   readonly opened: () => void;
@@ -41,6 +44,24 @@ export function retryAfterMs(
   }
   const at = Date.parse(text);
   return Number.isNaN(at) ? undefined : Math.max(0, at - now);
+}
+
+/** Waits for the full delay in chunks that Node timers can represent. */
+export async function waitForRetry(
+  milliseconds: number,
+  signal: AbortSignal,
+  wait: (milliseconds: number, signal: AbortSignal) => Promise<void> = (
+    ms,
+    abortSignal,
+  ) => delay(ms, undefined, { signal: abortSignal }),
+): Promise<void> {
+  let remaining = milliseconds;
+  while (remaining > MAX_TIMER_DELAY_MS) {
+    // eslint-disable-next-line no-await-in-loop -- each chunk starts after the previous one.
+    await wait(MAX_TIMER_DELAY_MS, signal);
+    remaining -= MAX_TIMER_DELAY_MS;
+  }
+  await wait(remaining, signal);
 }
 
 /** Whether event `value` changes what the catalog lists: its models, their context window or their thinking levels. */

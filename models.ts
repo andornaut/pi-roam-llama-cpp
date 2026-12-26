@@ -1,5 +1,3 @@
-import { setTimeout as delay } from "node:timers/promises";
-
 import {
   BACKGROUND_CONTEXT,
   type Context,
@@ -51,7 +49,7 @@ import {
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { llamaCppPlugin } from "./plugin.ts";
-import { followRouterEvents } from "./router-events.ts";
+import { followRouterEvents, waitForRetry } from "./router-events.ts";
 
 export const CATALOG_RETRY_MS = 30 * 1000;
 const DEFAULT_SERVER_URL = "http://127.0.0.1:9931";
@@ -365,9 +363,9 @@ class LlamaCatalog {
       const wait =
         end === "unsupported"
           ? aborted(signal)
-          : delay(retryAfterMs ?? EVENTS_RETRY_MS, undefined, {
-              signal,
-            }).catch(() => undefined);
+          : waitForRetry(retryAfterMs ?? EVENTS_RETRY_MS, signal).catch(
+              () => undefined,
+            );
       // eslint-disable-next-line no-await-in-loop -- one connection at a time
       await wait;
     }

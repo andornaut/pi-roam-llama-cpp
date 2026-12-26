@@ -15,8 +15,10 @@ import { llamaCppPlugin } from "../plugin.ts";
 import {
   changesCatalog,
   followRouterEvents,
+  MAX_TIMER_DELAY_MS,
   retryAfterMs,
   sseReader,
+  waitForRetry,
 } from "../router-events.ts";
 import llamaServer from "../server.ts";
 import { json, startFakeRouter } from "./fake-router.ts";
@@ -112,6 +114,20 @@ it("parses Retry-After seconds and HTTP-dates with invalid fallback", () => {
   assert.equal(retryAfterMs("not-a-date", now), undefined);
   assert.equal(retryAfterMs("not-a-date GMT", now), undefined);
   assert.equal(retryAfterMs(undefined, now), undefined);
+});
+
+it("keeps Retry-After waits within the Node timer limit", async () => {
+  const delays: number[] = [];
+  const wait = (milliseconds: number) => {
+    delays.push(milliseconds);
+    return Promise.resolve();
+  };
+  const { signal } = new AbortController();
+
+  await waitForRetry(MAX_TIMER_DELAY_MS, signal, wait);
+  await waitForRetry(MAX_TIMER_DELAY_MS + 1, signal, wait);
+
+  assert.deepEqual(delays, [MAX_TIMER_DELAY_MS, MAX_TIMER_DELAY_MS, 1]);
 });
 
 it("retries transient stream responses and keeps 404 unsupported", async () => {

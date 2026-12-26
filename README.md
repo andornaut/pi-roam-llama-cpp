@@ -59,6 +59,8 @@ A router without the event stream gets no event-driven refreshes. Settings expla
 
 Clear the URL field and leave it to restore `http://127.0.0.1:9931`. A loopback fallback refers to the Pi Roam server machine, not the browser machine.
 
+If you previously used `PI_ROAM_LLAMA_CPP_URL`, copy its router address into **URL** and save it. The environment variable is no longer read. A blank **URL** always restores loopback, including after a restart.
+
 ### Example configuration
 
 A saved **URL** takes precedence over the fallback. A blank value uses the built-in loopback default. For example, a saved URL can use `http://llamacpp.example.com:8080`; the loopback default can be represented by `http://loopback.example.com:9931`. These are documentation placeholders, not live endpoints. Router autoload is enabled. Authenticated routers, decision/classifier models, image generation, and plugin-managed load, unload and download controls are not enabled.

@@ -282,8 +282,23 @@ it("rejects router URLs with embedded credentials", async () => {
 
 it("ignores the environment when a blank URL restores loopback", async () => {
   assert.ok(k && fake);
+  const environment = await startFakeRouter((request, response) => {
+    if (request.url === "/models") {
+      json(response, {
+        data: [
+          {
+            id: "environment-model",
+            status: { value: "unloaded" },
+            context_length: 8192,
+          },
+        ],
+      });
+      return;
+    }
+    json(response, { models_autoload: true });
+  });
   const oldUrl = process.env.PI_ROAM_LLAMA_CPP_URL;
-  process.env.PI_ROAM_LLAMA_CPP_URL = fake.url;
+  process.env.PI_ROAM_LLAMA_CPP_URL = environment.url;
   try {
     const { ann, provider } = await seededAdmin(k);
     await k.holding(ann, k.pi, provider, async (ref, ctx) => {
@@ -312,6 +327,7 @@ it("ignores the environment when a blank URL restores loopback", async () => {
         within("the loopback URL", ctx),
       );
       assert.equal(ref.url!.value, "http://127.0.0.1:9931");
+      assert.deepEqual(environment.requests, []);
     });
   } finally {
     if (oldUrl === undefined) {
@@ -320,6 +336,7 @@ it("ignores the environment when a blank URL restores loopback", async () => {
       // eslint-disable-next-line require-atomic-updates -- Serialized cleanup restores the saved environment.
       process.env.PI_ROAM_LLAMA_CPP_URL = oldUrl;
     }
+    await environment.close();
   }
 });
 
