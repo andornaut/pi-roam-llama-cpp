@@ -41,8 +41,10 @@ it("schedules a delayed retry after a timeout", async () => {
   try {
     fake = await startFakeRouter((request) => {
       if (request.url === "/models") {
+        if (!requestSeen) {
+          requestDelayCount = delays.length;
+        }
         requestSeen = true;
-        requestDelayCount = delays.length;
       }
     });
     k = await kindServer(
@@ -96,7 +98,9 @@ it("schedules a delayed retry after a timeout", async () => {
           );
       assert.ok(
         await waitFor(retryScheduled),
-        `retry delays seen: ${delays.join(", ")}`,
+        `retry delays seen from ${requestDelayCount}: ` +
+          `${delays.slice(requestDelayCount).join(", ")}; ` +
+          `requests: ${fake!.requests.join(", ")}`,
       );
       assert.equal(
         fake!.requests.filter((url) => url === "/models").length,
