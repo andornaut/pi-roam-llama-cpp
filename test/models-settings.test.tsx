@@ -38,6 +38,12 @@ import web from "../web.tsx";
 const pi = ids.workspace("pi");
 const provider = ids.thing("llama", LlamaCppModels);
 const initialUrl = "http://127.0.0.1:9931";
+const settingsNote =
+  "The router URL is shared with everyone and all agent workers, not a personal preference.";
+const readOnlyNote =
+  "Read-only here. Someone with Edit access can change the shared router URL.";
+const configKeptReadOnlyNote =
+  "Read-only here. This provider comes from configuration; edit the configuration to change the router URL.";
 const embedded = <ThingPart part="Settings" thing={provider} workspace={pi} />;
 
 let page: PageStandIns | undefined;
@@ -152,9 +158,10 @@ function calls(on: PageStandIns, method: string) {
   return on.log.calls.filter((call) => call.method === method);
 }
 
-function assertReadOnly(on: PageStandIns): void {
+function assertReadOnly(on: PageStandIns, note: string): void {
   assert.equal(on.screen.queryByLabelText("URL") === null, true);
   assert.equal(on.screen.queryByText(initialUrl) !== null, true);
+  assert.equal(on.screen.queryByText(note) !== null, true);
   assert.equal(
     on.screen.queryByRole("button", { name: "Refresh models" }) === null,
     true,
@@ -232,6 +239,7 @@ it("shows a manual refresh error alongside the stale catalog warning", async () 
   }) as HTMLButtonElement;
   await on.user.click(refresh);
   await waitFor(() => assert.equal(calls(on, "refreshModels").length, 1));
+  await waitFor(() => assert.equal(refresh.disabled, true));
   refusal.reject(new Error("manual refresh unavailable"));
   await waitFor(() => assert.equal(refresh.disabled, false));
   await on.screen.findByText("manual refresh unavailable");
@@ -341,9 +349,13 @@ it("renders the registered Settings part, saves a valid URL on blur and refreshe
   const input = (await on.screen.findByLabelText("URL")) as HTMLInputElement;
   assert.equal(input.value, initialUrl);
   assert.equal(on.screen.queryByRole("button", { name: /save/i }), null);
-  await on.screen.findByText(
+  await on.screen.findByText(settingsNote);
+  assert.equal(on.screen.queryByText(readOnlyNote), null);
+  const hint = await on.screen.findByText(
     "Router address, with or without /v1. Saved when you leave the field. Clear it to use http://127.0.0.1:9931.",
   );
+  assert.ok(hint.id);
+  assert.equal(input.getAttribute("aria-describedby"), hint.id);
   assert.equal(
     on.screen.queryByText(/Automatic updates are unavailable/u),
     null,
@@ -387,7 +399,7 @@ it("restores the fallback address when the URL is cleared", async () => {
 
 it("shows labelled values without actions for a viewer", async () => {
   const on = await openSettings(embedded, ["read", "readUrl"]);
-  assertReadOnly(on);
+  assertReadOnly(on, readOnlyNote);
   assert.equal(calls(on, "setUrl").length, 0);
   assert.equal(calls(on, "refreshModels").length, 0);
 });
@@ -396,7 +408,7 @@ it("shows labelled values without actions for a read-only ThingPart", async () =
   const on = await openSettings(
     <ThingPart part="Settings" readOnly thing={provider} workspace={pi} />,
   );
-  assertReadOnly(on);
+  assertReadOnly(on, readOnlyNote);
   assert.equal(calls(on, "setUrl").length, 0);
   assert.equal(calls(on, "refreshModels").length, 0);
 });
@@ -407,7 +419,7 @@ it("shows labelled values without actions for a config-kept provider", async () 
     layer: "pi",
     file: "pi.json",
   });
-  assertReadOnly(on);
+  assertReadOnly(on, configKeptReadOnlyNote);
   assert.equal(calls(on, "setUrl").length, 0);
   assert.equal(calls(on, "refreshModels").length, 0);
 });

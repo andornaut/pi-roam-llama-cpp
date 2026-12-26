@@ -66,6 +66,12 @@ export function LlamaModelsSettings({
     refreshing.error ?? (routerStatus.catalogStale ? undefined : catalogError);
   return (
     <Stack align="stretch" gap="small">
+      <RowNote>{t("settingsNote")}</RowNote>
+      {configure === undefined ? (
+        <RowNote>
+          {t(kept !== null ? "configKeptReadOnlyNote" : "readOnlyNote")}
+        </RowNote>
+      ) : null}
       {typeof url === "string" ? (
         <LlamaUrlField url={url} configure={configure} />
       ) : null}

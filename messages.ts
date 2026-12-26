@@ -4,6 +4,12 @@ export const messages = llamaCppPlugin.messages({
   en: {
     modelsTitle: "llama.cpp",
     modelsStatus: "llama.cpp router · no sign-in required",
+    settingsNote:
+      "The router URL is shared with everyone and all agent workers, not a personal preference.",
+    readOnlyNote:
+      "Read-only here. Someone with Edit access can change the shared router URL.",
+    configKeptReadOnlyNote:
+      "Read-only here. This provider comes from configuration; edit the configuration to change the router URL.",
     catalogFailed: "Couldn't list llama.cpp models",
     catalogStale:
       "The catalog couldn't be refreshed. Showing the last good models, which remain selectable.",
