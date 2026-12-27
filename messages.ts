@@ -18,6 +18,10 @@ export const messages = llamaCppPlugin.messages({
     tickReadUrl: "Read the llama.cpp router settings",
     tickConfigure: "Change the llama.cpp router settings",
     tickEdit: "Change the llama.cpp router settings as an agent",
+    tickSessionEdit:
+      "Change the llama.cpp router settings from this session as an agent",
+    sessionAdminRequired:
+      "Admin in the calling session is required to change the shared router settings.",
     keptField: (file: string) =>
       `Set in this Pi's ${file}: edit the file to change the router settings.`,
     url: "URL",

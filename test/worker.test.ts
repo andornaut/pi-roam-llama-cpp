@@ -214,12 +214,11 @@ async function piWorkspace(): Promise<WorkspaceId> {
   }, context);
 }
 
-async function setRole(
-  workspace: WorkspaceId,
-  provider: LlamaCppModelsId,
-  role: "admin" | "viewer",
+async function setSessionRole(
+  role: "admin" | "editor" | "viewer",
 ): Promise<void> {
   assert.ok(t && h && owner);
+  const workspace = h.workspace;
   await t.host.root(
     async (ctx) => {
       const here = await ctx.get(Workspace, { workspace });
@@ -227,7 +226,6 @@ async function setRole(
         {
           party: { kind: "agent", session: h.session },
           role,
-          thing: provider,
         },
         ctx,
       );
@@ -248,7 +246,7 @@ it("declares the public Settings tools", () => {
   const entry = declaration();
   assert.equal(
     entry.description,
-    "llama.cpp provider Settings: read shared router Settings and change them with Admin.",
+    "llama.cpp provider Settings: read shared router Settings and change them with session Admin.",
   );
   assert.deepEqual(
     entry
@@ -259,14 +257,14 @@ it("declares the public Settings tools", () => {
   );
 });
 
-it("reads and writes Settings through public tools with Admin checked per call", async () => {
+it("reads and writes Settings through public tools with session Admin checked per call", async () => {
   assert.ok(h && fake);
-  const workspace = h.workspace;
-  const provider = await makeProvider(workspace);
+  const provider = await makeProvider(await piWorkspace());
   const tools = declaration().tools({} as SessionObjects);
   const call = (name: string, args: object, ctx: Ctx<PiRoamPrincipal>) =>
     execute(named(tools, name), args, ctx);
 
+  await setSessionRole("editor");
   await inWorker(async (ctx) => {
     const result = await call("config", { provider }, ctx);
     const settings = result.structuredOutput as LlamaSettings;
@@ -278,7 +276,7 @@ it("reads and writes Settings through public tools with Admin checked per call",
     );
   });
 
-  await setRole(workspace, provider, "admin");
+  await setSessionRole("admin");
   await inWorker(async (ctx) => {
     await assert.rejects(
       call("set-url", { provider, url: "http://user:secret@example.com" }, ctx),
@@ -316,7 +314,7 @@ it("reads and writes Settings through public tools with Admin checked per call",
     assert.equal(settings.modelsRefreshedAt.kind, "refreshed");
   });
 
-  await setRole(workspace, provider, "viewer");
+  await setSessionRole("viewer");
   await inWorker(async (ctx) => {
     for (const [name, args] of [
       ["set-url", { provider, url: "http://other.invalid" }],
@@ -336,7 +334,7 @@ it("reads and writes Settings through public tools with Admin checked per call",
 it("refuses public writes for a config-kept provider", async () => {
   assert.ok(h && fake);
   const provider = await makeKeptProvider(await piWorkspace());
-  await setRole(await piWorkspace(), provider, "admin");
+  await setSessionRole("admin");
   const tools = declaration().tools({} as SessionObjects);
   const call = (name: string, args: object, ctx: Ctx<PiRoamPrincipal>) =>
     execute(named(tools, name), args, ctx);

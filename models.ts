@@ -1,10 +1,12 @@
 import {
   BACKGROUND_CONTEXT,
   type Context,
+  type Ctx,
   epochOf,
   evolve,
   evolveTable,
   type FacetHost,
+  forbidden,
   int,
   invalid,
   json,
@@ -15,6 +17,8 @@ import {
   reportError,
   str,
   unknown,
+  withTicks,
+  Workspace,
   type Writable,
 } from "@earendil-works/pi-roam/v1";
 import {
@@ -221,6 +225,31 @@ function serveLlamaProvider(host: FacetHost<PiRoamPrincipal>): void {
           );
         }
       };
+      const assertSessionAdmin = async (
+        ctx: Ctx<PiRoamPrincipal>,
+      ): Promise<void> => {
+        const principal = ctx.principal;
+        const refusal = () =>
+          forbidden(
+            "andornaut.llama-cpp: shared Settings writes need Admin in the calling session",
+            { message: messages.message("sessionAdminRequired") },
+          );
+        if (principal?.kind !== "worker") {
+          throw refusal();
+        }
+        const here = await ctx.get(Workspace, {
+          workspace: principal.session,
+        });
+        if (withTicks(here, "share") === undefined) {
+          throw refusal();
+        }
+      };
+      const assertAgentEditable = async (
+        ctx: Ctx<PiRoamPrincipal>,
+      ): Promise<void> => {
+        await assertSessionAdmin(ctx);
+        await assertEditable(ctx);
+      };
       return {
         info: self.derive(
           [offered.catalog],
@@ -239,6 +268,10 @@ function serveLlamaProvider(host: FacetHost<PiRoamPrincipal>): void {
           await assertEditable(ctx);
           return offered.setUrl({ url }, ctx);
         },
+        setUrlByAgent: async ({ url }, ctx) => {
+          await assertAgentEditable(ctx);
+          return offered.setUrl({ url }, ctx);
+        },
         authorize: async () => ({
           auth: { apiKey: "local", baseUrl: inferenceUrl(offered.url.value) },
           source: "local",
@@ -254,9 +287,17 @@ function serveLlamaProvider(host: FacetHost<PiRoamPrincipal>): void {
           await assertEditable(ctx);
           return offered.refresh({}, ctx);
         },
+        refreshModelsByAgent: async (_args, ctx) => {
+          await assertAgentEditable(ctx);
+          return offered.refresh({}, ctx);
+        },
         promptCache: promptCache.value,
         setPromptCache: async (change, ctx) => {
           await assertEditable(ctx);
+          return setPromptCache(promptCache, change, ctx);
+        },
+        setPromptCacheByAgent: async (change, ctx) => {
+          await assertAgentEditable(ctx);
           return setPromptCache(promptCache, change, ctx);
         },
       };

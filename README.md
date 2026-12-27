@@ -45,7 +45,7 @@ The URL is shared with everyone and all agent workers, not a personal preference
 
 ### Agent API
 
-Sessions can read the shared Settings with `andornaut__llama_cpp__models__config`. Agents with Admin can change them with `andornaut__llama_cpp__models__set_url`, `andornaut__llama_cpp__models__refresh_models`, and `andornaut__llama_cpp__models__set_prompt_cache`. Each call rechecks permission and refuses a config-kept provider. The `provider` argument is the provider id from `pi__things__workspace__things`.
+Sessions can read the shared Settings with `andornaut__llama_cpp__models__config`. Agents with Admin in the calling session can change them with `andornaut__llama_cpp__models__set_url`, `andornaut__llama_cpp__models__refresh_models`, and `andornaut__llama_cpp__models__set_prompt_cache`. Each call rechecks that session role on the server and refuses a config-kept provider. The `provider` argument is the provider id from `pi__things__workspace__things`.
 
 ### Refresh events
 
@@ -90,7 +90,7 @@ The router loads an unloaded model on demand when autoload is enabled. This plug
 
 ## Privacy and safety
 
-People with Edit access can change the endpoint in Settings, except on a config-kept provider, which is read-only. Prompts, tool definitions and attachments are sent to that router when a chosen model answers. Use loopback or a trusted private network: plain HTTP is not encrypted. The URL field rejects embedded credentials.
+People with Edit access can change the endpoint in Settings, except on a config-kept provider, which is read-only. Agent API writes require Admin in the calling session and are refused for a config-kept provider. Prompts, tool definitions and attachments are sent to that router when a chosen model answers. Use loopback or a trusted private network: plain HTTP is not encrypted. The URL field rejects embedded credentials.
 
 The catalog contains model IDs and metadata only. The plugin does not intentionally write prompts, responses or router credentials to Pi Roam's stores or logs.
 

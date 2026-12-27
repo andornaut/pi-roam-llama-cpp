@@ -5,9 +5,11 @@ import {
   editor,
   type IdOf,
   int,
+  nul,
   obj,
   oneOf,
   opt,
+  participant,
   type Static,
   str,
   viewer,
@@ -17,6 +19,7 @@ import {
   ModelProviderInfo,
   ModelsRefreshedAt,
   PromptCache,
+  PromptCacheChange,
   type ProviderTypeId,
 } from "@earendil-works/pi-roam/v1/providers";
 
@@ -138,7 +141,7 @@ export const LlamaCppModelsV5 = LlamaCppModelsV4.evolve(
 );
 
 /** Version 6: agents at Admin can use the public Settings tools; people's ticks are unchanged. */
-export const LlamaCppModels = LlamaCppModelsV5.evolve(
+export const LlamaCppModelsV6 = LlamaCppModelsV5.evolve(
   (e) =>
     e.addTick("edit", {
       label: messages.message("tickEdit"),
@@ -147,6 +150,37 @@ export const LlamaCppModels = LlamaCppModelsV5.evolve(
   {
     for: { configure: "people", edit: "agents" },
     atLeast: { configure: editor, readUrl: viewer, edit: admin },
+    input: obj({ url: opt(RouterUrl) }),
+  },
+);
+
+/**
+ * Version 7: adds a session-Admin write path. Participant is the most a session's role can grant on a thing from
+ * above; the server separately requires Admin in the calling session before any of these methods writes.
+ */
+export const LlamaCppModels = LlamaCppModelsV6.evolve(
+  (e) =>
+    e
+      .addMethod("setUrlByAgent", obj({ url: RouterUrl }), RouterUrl)
+      .addMethod("refreshModelsByAgent", obj({}), nul())
+      .addMethod("setPromptCacheByAgent", PromptCacheChange, PromptCache)
+      .addTick("sessionEdit", {
+        label: messages.message("tickSessionEdit"),
+        gives: [
+          "readUrl",
+          "setUrlByAgent",
+          "refreshModelsByAgent",
+          "setPromptCacheByAgent",
+        ],
+      }),
+  {
+    for: { configure: "people", edit: "agents", sessionEdit: "agents" },
+    atLeast: {
+      configure: editor,
+      readUrl: viewer,
+      edit: admin,
+      sessionEdit: participant,
+    },
     input: obj({ url: opt(RouterUrl) }),
   },
 );

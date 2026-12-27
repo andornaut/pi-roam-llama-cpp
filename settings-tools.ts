@@ -26,11 +26,12 @@ const Provider = described(
 /** The provider's public Settings tools, each opening its target and rechecking permission for one call. */
 export const AGENT_TOOLS: KindToolsDeclaration = {
   description:
-    "llama.cpp provider Settings: read shared router Settings and change them with Admin.",
+    "llama.cpp provider Settings: read shared router Settings and change them with session Admin.",
   instructions:
     "Use `provider` from `pi__things__workspace__things`. `config` reads the shared Settings. " +
-    "Writes need Admin and refuse a config-kept provider. `set-url` accepts HTTP(S) without embedded " +
-    "credentials; a blank URL restores loopback. `refresh-models` fetches the catalog now. " +
+    "Writes need Admin in the calling session and refuse a config-kept provider. " +
+    "`set-url` accepts HTTP(S) without embedded credentials; a blank URL restores loopback. " +
+    "`refresh-models` fetches the catalog now. " +
     "`set-prompt-cache` changes only the fields given.",
   tools: () => [config(), setUrl(), refreshModels(), setPromptCache()],
 };
@@ -77,19 +78,19 @@ function setUrl() {
   return defineTool({
     name: "set-url",
     description:
-      "Saves a llama.cpp provider's shared router URL (Admin). HTTP and HTTPS addresses are accepted, with " +
-      "or without a trailing `/v1`; embedded credentials are refused. A blank URL restores loopback. " +
-      "Answers the effective URL after clearing the old catalog and starting the new fetch.",
+      "Saves a llama.cpp provider's shared router URL (Admin in the calling session). " +
+      "HTTP and HTTPS addresses are accepted, with or without a trailing `/v1`; embedded credentials are refused. " +
+      "A blank URL restores loopback. Answers the effective URL after clearing the old catalog " +
+      "and starting the new fetch.",
     parameters: obj({ provider: Provider, url: RouterUrl }),
     structuredOutputSchema: RouterUrl,
     execute: async ({ provider, url }, _api, context) =>
       answered(
         await chord(
           async (ctx) =>
-            (await getThingWith(LlamaCppModels, provider, "edit", ctx)).setUrl(
-              { url },
-              ctx,
-            ),
+            (
+              await getThingWith(LlamaCppModels, provider, "sessionEdit", ctx)
+            ).setUrlByAgent({ url }, ctx),
           context,
         ),
       ),
@@ -101,8 +102,8 @@ function refreshModels() {
   return defineTool({
     name: "refresh-models",
     description:
-      "Fetches a llama.cpp provider's shared model catalog now (Admin). Answers `null` after the refresh; " +
-      "a router failure is returned to the caller.",
+      "Fetches a llama.cpp provider's shared model catalog now (Admin in the calling session). " +
+      "Answers `null` after the refresh; a router failure is returned to the caller.",
     parameters: obj({ provider: Provider }),
     structuredOutputSchema: nul(),
     execute: async ({ provider }, _api, context) =>
@@ -110,8 +111,8 @@ function refreshModels() {
         await chord(
           async (ctx) =>
             (
-              await getThingWith(LlamaCppModels, provider, "edit", ctx)
-            ).refreshModels({}, ctx),
+              await getThingWith(LlamaCppModels, provider, "sessionEdit", ctx)
+            ).refreshModelsByAgent({}, ctx),
           context,
         ),
       ),
@@ -123,8 +124,9 @@ function setPromptCache() {
   return defineTool({
     name: "set-prompt-cache",
     description:
-      "Changes a llama.cpp provider's prompt-cache settings (Admin). `change` may contain `retention` and " +
-      "`warm`; omitted fields stay unchanged. Answers the committed settings.",
+      "Changes a llama.cpp provider's prompt-cache settings (Admin in the calling session). " +
+      "`change` may contain `retention` and `warm`; omitted fields stay unchanged. " +
+      "Answers the committed settings.",
     parameters: obj({ provider: Provider, change: PromptCacheChange }),
     structuredOutputSchema: PromptCache,
     execute: async ({ change, provider }, _api, context) =>
@@ -132,8 +134,8 @@ function setPromptCache() {
         await chord(
           async (ctx) =>
             (
-              await getThingWith(LlamaCppModels, provider, "edit", ctx)
-            ).setPromptCache(change, ctx),
+              await getThingWith(LlamaCppModels, provider, "sessionEdit", ctx)
+            ).setPromptCacheByAgent(change, ctx),
           context,
         ),
       ),

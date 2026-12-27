@@ -132,11 +132,20 @@ async function openSettings(
           authorize: async () => ({ auth: {} }),
           signInAgain: async () => null,
           refreshModels: options.refreshModels ?? (async () => null),
+          refreshModelsByAgent: async () => null,
           setPromptCache: async (change) => ({
             retention: change.retention ?? "short",
             warm: change.warm ?? true,
           }),
+          setPromptCacheByAgent: async (change) => ({
+            retention: change.retention ?? "short",
+            warm: change.warm ?? true,
+          }),
           setUrl: async ({ url: next }) => {
+            url.set(next);
+            return next;
+          },
+          setUrlByAgent: async ({ url: next }) => {
             url.set(next);
             return next;
           },
