@@ -43,6 +43,10 @@ Open **Things → Model providers → llama.cpp → Settings**, edit **URL**, an
 
 The URL is shared with everyone and all agent workers, not a personal preference.
 
+### Agent API
+
+Sessions can read the shared Settings with `andornaut__llama_cpp__models__config`. Agents with Admin can change them with `andornaut__llama_cpp__models__set_url`, `andornaut__llama_cpp__models__refresh_models`, and `andornaut__llama_cpp__models__set_prompt_cache`. Each call rechecks permission and refuses a config-kept provider. The `provider` argument is the provider id from `pi__things__workspace__things`.
+
 ### Refresh events
 
 The catalog is fetched:

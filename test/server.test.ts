@@ -457,7 +457,7 @@ it("keeps the saved URL across a reload", async () => {
   });
 });
 
-it("gives a session worker the local router auth", async () => {
+it("gives a session worker the local router auth and Admin Settings methods", async () => {
   assert.ok(k && fake);
   const workspace = await k.workspace(session);
   const provider = await k.thingIn(workspace, "llama.cpp", { url: fake!.url });
@@ -484,6 +484,7 @@ it("gives a session worker the local router auth", async () => {
       within("the worker fake router refresh", ctx),
     );
   });
+  await k.role(workspace, provider, { kind: "agent", session }, "admin");
   await k.holding(
     { kind: "worker", session },
     workspace,
@@ -492,11 +493,9 @@ it("gives a session worker the local router auth", async () => {
       const answer = await ref.authorize!({}, ctx);
       assert.equal(answer.auth.apiKey, "local");
       assert.equal(answer.auth.baseUrl, `${fake!.url}/v1`);
-      assert.equal(
-        ref.refreshModels,
-        undefined,
-        "agents do not get Manage's refresh",
-      );
+      assert.equal(typeof ref.setUrl, "function");
+      assert.equal(typeof ref.refreshModels, "function");
+      assert.equal(typeof ref.setPromptCache, "function");
     },
   );
 });

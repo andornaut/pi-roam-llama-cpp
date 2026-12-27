@@ -25,7 +25,7 @@ import {
   ModelsRefreshedAt,
   PromptCache,
 } from "@earendil-works/pi-roam/v1/providers";
-import { thingServer } from "@earendil-works/pi-roam/v1/server";
+import { Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
   CheckSchedule,
   modelDefinition,
@@ -210,6 +210,17 @@ function serveLlamaProvider(host: FacetHost<PiRoamPrincipal>): void {
     implement: ({ self, thing }) => {
       const offered = self.get(LlamaModelsOffered, {});
       const promptCache = PromptCacheValue.at(self, thing);
+      const things = self.get(Things, {});
+      const assertEditable = async (ctx: Context): Promise<void> => {
+        const kept = await things.keptOf({ thing }, ctx);
+        if (kept !== null) {
+          throw invalid(
+            "args",
+            `andornaut.llama-cpp: ${thing} is kept from ${kept.file}`,
+            { message: messages.message("keptField", kept.file) },
+          );
+        }
+      };
       return {
         info: self.derive(
           [offered.catalog],
@@ -224,7 +235,10 @@ function serveLlamaProvider(host: FacetHost<PiRoamPrincipal>): void {
         models: self.list("models", offered.rows).value,
         url: () => offered.url,
         routerStatus: () => offered.routerStatus,
-        setUrl: ({ url }, ctx) => offered.setUrl({ url }, ctx),
+        setUrl: async ({ url }, ctx) => {
+          await assertEditable(ctx);
+          return offered.setUrl({ url }, ctx);
+        },
         authorize: async () => ({
           auth: { apiKey: "local", baseUrl: inferenceUrl(offered.url.value) },
           source: "local",
@@ -236,10 +250,15 @@ function serveLlamaProvider(host: FacetHost<PiRoamPrincipal>): void {
           );
         },
         modelsRefreshedAt: self.derive([offered.refreshedAt], ([at]) => at),
-        refreshModels: (_args, ctx) => offered.refresh({}, ctx),
+        refreshModels: async (_args, ctx) => {
+          await assertEditable(ctx);
+          return offered.refresh({}, ctx);
+        },
         promptCache: promptCache.value,
-        setPromptCache: (change, ctx) =>
-          setPromptCache(promptCache, change, ctx),
+        setPromptCache: async (change, ctx) => {
+          await assertEditable(ctx);
+          return setPromptCache(promptCache, change, ctx);
+        },
       };
     },
     making: async ({ input }, ctx) => {

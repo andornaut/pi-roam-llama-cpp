@@ -17,6 +17,9 @@ export const messages = llamaCppPlugin.messages({
       "Automatic updates are unavailable for this router. Choose Refresh models after changing its models.",
     tickReadUrl: "Read the llama.cpp router settings",
     tickConfigure: "Change the llama.cpp router settings",
+    tickEdit: "Change the llama.cpp router settings as an agent",
+    keptField: (file: string) =>
+      `Set in this Pi's ${file}: edit the file to change the router settings.`,
     url: "URL",
     urlHint:
       "Router address, with or without /v1. Saved when you leave the field. " +

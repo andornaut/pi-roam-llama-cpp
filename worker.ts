@@ -1,12 +1,17 @@
 import { defineFacet, type Provider } from "@earendil-works/pi-roam/v1";
 import { openAICompletionsApi } from "@earendil-works/pi-roam/v1/worker";
-import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+  thingHarness,
+  thingTools,
+} from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 
 import { LLAMA_PROVIDER, LlamaCppModels } from "./contract.ts";
+import { AGENT_TOOLS } from "./settings-tools.ts";
 
 export default defineFacet((_host, self) => {
   thingHarness(self, LlamaCppModels);
+  thingTools(self, LlamaCppModels, AGENT_TOOLS);
   self.contribute(ModelProviderCode, [
     { kind: LlamaCppModels.name, load: async () => llamaProvider() },
   ]);

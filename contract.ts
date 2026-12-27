@@ -1,6 +1,9 @@
 import {
+  admin,
+  arr,
   bool,
   editor,
+  type IdOf,
   int,
   obj,
   oneOf,
@@ -9,7 +12,13 @@ import {
   str,
   viewer,
 } from "@earendil-works/pi-roam/v1";
-import type { ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
+import {
+  ModelInfo,
+  ModelProviderInfo,
+  ModelsRefreshedAt,
+  PromptCache,
+  type ProviderTypeId,
+} from "@earendil-works/pi-roam/v1/providers";
 
 import { LlamaCppModelsV1 } from "./contract-v1.ts";
 import { messages } from "./messages.ts";
@@ -26,6 +35,17 @@ export const RouterStatus = obj({
   events: oneOf("unknown", "supported", "unsupported"),
 });
 export type RouterStatus = Static<typeof RouterStatus>;
+
+/** The shared provider Settings read by the public config tool. */
+export const LlamaSettings = obj({
+  info: ModelProviderInfo,
+  models: arr(ModelInfo),
+  modelsRefreshedAt: ModelsRefreshedAt,
+  promptCache: PromptCache,
+  routerStatus: RouterStatus,
+  url: RouterUrl,
+});
+export type LlamaSettings = Static<typeof LlamaSettings>;
 
 /** The refresh interval stored by version 3, in seconds. */
 const RefreshSeconds = int({ min: 1, max: 24 * 60 * 60 });
@@ -98,7 +118,7 @@ export const LlamaCppModelsV4 = LlamaCppModelsV3.evolve(
 );
 
 /** Version 5: adds router status for Settings notices. */
-export const LlamaCppModels = LlamaCppModelsV4.evolve(
+export const LlamaCppModelsV5 = LlamaCppModelsV4.evolve(
   (e) =>
     e
       .addState("routerStatus", RouterStatus)
@@ -116,3 +136,20 @@ export const LlamaCppModels = LlamaCppModelsV4.evolve(
     input: obj({ url: opt(RouterUrl) }),
   },
 );
+
+/** Version 6: agents at Admin can use the public Settings tools; people's ticks are unchanged. */
+export const LlamaCppModels = LlamaCppModelsV5.evolve(
+  (e) =>
+    e.addTick("edit", {
+      label: messages.message("tickEdit"),
+      gives: ["readUrl", "setUrl", "refreshModels", "setPromptCache"],
+    }),
+  {
+    for: { configure: "people", edit: "agents" },
+    atLeast: { configure: editor, readUrl: viewer, edit: admin },
+    input: obj({ url: opt(RouterUrl) }),
+  },
+);
+
+export type LlamaCppModelsId = IdOf<typeof LlamaCppModels>;
+export const LlamaCppModelsId = str<LlamaCppModelsId>();
