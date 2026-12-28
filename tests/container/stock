@@ -119,17 +119,26 @@ _stock_timeout() {
 # container.
 _stock_container() {
     local mode=$1 image=$2 entrypoint=$3 status cpus memory seconds network=${STOCK_NETWORK:-none}
+    local uid=19001 gid=19001
     local timer=${scratch}/timer expired=${scratch}/expired
     local -a mounts=()
     shift 3
     cpus=$(_stock_cpus) || return
     memory=$(_stock_memory) || return
     seconds=$(_stock_timeout) || return
+    if [[ -n ${STOCK_OUTPUT_DIR:-} ]]; then
+        uid=$(id -u)
+        gid=$(id -g)
+        if (( uid == 0 )); then
+            printf 'STOCK_OUTPUT_DIR refuses a root caller; run the check as a nonroot user.\n' >&2
+            return 2
+        fi
+    fi
     if [[ ${mode} == readonly ]]; then
         network=none
         mounts+=(--mount "type=bind,source=${stock_source},target=/work,readonly")
     else
-        mounts+=(--tmpfs "/work:rw,exec,nosuid,size=${CHECK_WORK_SIZE:-2g},uid=19001,gid=19001,mode=1777")
+        mounts+=(--tmpfs "/work:rw,exec,nosuid,size=${CHECK_WORK_SIZE:-2g},uid=${uid},gid=${gid},mode=1777")
         if [[ ${mode} == source ]]; then mounts+=(--mount "type=bind,source=${stock_source},target=/source,readonly"); fi
     fi
     if [[ -n ${STOCK_OUTPUT_DIR:-} ]]; then
@@ -140,7 +149,7 @@ _stock_container() {
     rm -f -- "${timer}" "${expired}"
     mkfifo -- "${timer}"
     docker run --rm \
-        --cidfile "${cidfile}" --user 19001:19001 --cpus "${cpus}" --memory "${memory}" \
+        --cidfile "${cidfile}" --user "${uid}:${gid}" --cpus "${cpus}" --memory "${memory}" \
         --ulimit "nofile=${CHECK_NOFILE:-256}:${CHECK_NOFILE:-256}" --pids-limit 512 --read-only --cap-drop ALL --security-opt no-new-privileges \
         --network "${network}" "${mounts[@]}" \
         --tmpfs "/scratch:rw,exec,nosuid,size=${CHECK_SCRATCH_SIZE:-1g},mode=1777" \
